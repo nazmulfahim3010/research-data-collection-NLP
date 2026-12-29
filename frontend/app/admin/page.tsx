@@ -343,7 +343,7 @@ export default function AdminPage() {
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Role</label>
               <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                <option value="collector">Collector</option>
+                <option value="collector">Contributer</option>
                 <option value="annotator">Annotator</option>
                 <option value="admin">Admin</option>
               </select>
@@ -379,7 +379,7 @@ export default function AdminPage() {
                   <tr key={u.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
                     <td className="py-2.5 font-mono text-xs text-slate-900">{u.username || "—"}</td>
                     <td className="py-2.5 text-slate-900">{u.full_name}</td>
-                    <td className="py-2.5 capitalize text-slate-700">{u.role}</td>
+                    <td className="py-2.5 capitalize text-slate-700">{u.role === "collector" ? "contributer" : u.role}</td>
                     <td className="py-2.5 text-xs">{u.can_annotate || u.role !== "collector" ? "Yes" : "No"}</td>
                     <td className="py-2.5 text-xs font-medium">{u.is_active ? "Active" : "Deactivated"}</td>
                     <td className="py-2.5">

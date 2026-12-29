@@ -258,7 +258,7 @@ export function BatchReviewCards({
                   </span>
                   {confStatus === "confirmed" && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium text-indigo-700 ring-1 ring-indigo-200">
-                      <CheckCircle2 className="h-3 w-3" /> Collector Confirmed
+                      <CheckCircle2 className="h-3 w-3" /> Contributer Confirmed
                     </span>
                   )}
                   {confStatus === "stale" && (

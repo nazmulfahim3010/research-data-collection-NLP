@@ -13,8 +13,8 @@ interface LoginResp {
 
 const QUICK_ACCOUNTS = [
   { label: "nazmulfahim3010 (All Access)", username: "nazmulfahim3010" },
-  { label: "Thasfiya2202 (Collector + Annotator)", username: "Thasfiya2202" },
-  { label: "saimon2302 (Collector)", username: "saimon2302" },
+  { label: "Thasfiya2202 (Contributer + Annotator)", username: "Thasfiya2202" },
+  { label: "saimon2302 (Contributer)", username: "saimon2302" },
   { label: "annotator01", username: "annotator01" },
 ];
 

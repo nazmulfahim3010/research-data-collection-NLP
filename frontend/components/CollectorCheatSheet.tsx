@@ -48,7 +48,7 @@ export function CollectorCheatSheet() {
       >
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
           <BookOpenCheck className="h-4 w-4 text-indigo-600" />
-          বাংলা বাক্য সংগ্রহ: সহজ ব্যাকরণ নির্দেশিকা (Collector Cheat Sheet)
+          বাংলা বাক্য সংগ্রহ: সহজ ব্যাকরণ নির্দেশিকা (Contributer Cheat Sheet)
         </span>
         {open ? <ChevronUp className="h-4 w-4 text-slate-500" /> : <ChevronDown className="h-4 w-4 text-slate-500" />}
       </button>

@@ -50,13 +50,13 @@ export function AppNav({ title }: { title: string }) {
           {user?.role === "admin" && (
             <div className="hidden md:flex items-center gap-1.5 text-xs">
               <Link href="/admin" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Admin</Link>
-              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Collector</Link>
+              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Contributer</Link>
               <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
             </div>
           )}
           {user?.role === "collector" && user.can_annotate && (
             <div className="hidden md:flex items-center gap-1.5 text-xs">
-              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Collector</Link>
+              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Contributer</Link>
               <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
             </div>
           )}
@@ -64,7 +64,7 @@ export function AppNav({ title }: { title: string }) {
             <div className="hidden sm:flex items-center gap-2 text-xs">
               <span className="font-medium text-slate-700">{user.full_name}</span>
               <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-medium capitalize text-indigo-700 ring-1 ring-indigo-200">
-                {user.role}
+                {user.role === "collector" ? "contributer" : user.role}
               </span>
             </div>
           )}

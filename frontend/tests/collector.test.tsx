@@ -86,7 +86,7 @@ describe("Unified CollectorPage (/collector)", () => {
 
     // Test 1-click Confirm Suggestion & Bangla Cheat Sheet toggle
     fireEvent.click(screen.getByText("Confirm Suggestion"));
-    expect(screen.getByText("Collector Confirmed")).toBeTruthy();
+    expect(screen.getByText("Contributer Confirmed")).toBeTruthy();
     fireEvent.click(screen.getByText(/বাংলা বাক্য সংগ্রহ: সহজ ব্যাকরণ নির্দেশিকা/));
     expect(screen.getByText("সহজে চেনার উপায়")).toBeTruthy();
   });

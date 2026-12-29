@@ -84,10 +84,10 @@ export function CollectorProgressPanel({
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-indigo-600" />
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Collector Progress &amp; Activity</h2>
+            <h2 className="text-lg font-semibold text-slate-900">Contributer Progress &amp; Activity</h2>
             <p className="text-xs text-slate-500">
               {hideApprovedTarget
-                ? "Team progress toward the shared corpus goal and each collector's contribution."
+                ? "Team progress toward the shared corpus goal and each contributer's contribution."
                 : "Compare approved counts, total submissions, active collection days, and latest submission time."}
             </p>
           </div>
@@ -229,7 +229,7 @@ export function CollectorProgressPanel({
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
-              <th className="py-2.5">Collector</th>
+              <th className="py-2.5">Contributer</th>
               {!hideApprovedTarget && <th className="py-2.5">Approved / Target</th>}
               <th className="py-2.5">Submitted</th>
               <th className="py-2.5">Pending</th>
@@ -263,7 +263,7 @@ export function CollectorProgressPanel({
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={hideApprovedTarget ? 5 : 6} className="py-4 text-center text-slate-500">No collector accounts found.</td>
+                <td colSpan={hideApprovedTarget ? 5 : 6} className="py-4 text-center text-slate-500">No contributer accounts found.</td>
               </tr>
             )}
           </tbody>
