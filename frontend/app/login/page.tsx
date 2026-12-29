@@ -11,13 +11,6 @@ interface LoginResp {
   user: { id: string; username?: string | null; email?: string | null; full_name: string; role: string; can_annotate?: boolean };
 }
 
-const QUICK_ACCOUNTS = [
-  { label: "nazmulfahim3010 (All Access)", username: "nazmulfahim3010" },
-  { label: "Thasfiya2202 (Contributer + Annotator)", username: "Thasfiya2202" },
-  { label: "saimon2302 (Contributer)", username: "saimon2302" },
-  { label: "annotator01", username: "annotator01" },
-];
-
 export default function LoginPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
@@ -75,23 +68,9 @@ export default function LoginPage() {
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="nazmulfahim3010"
+              placeholder="Enter your username"
               className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
             />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-slate-500">Quick fill:</span>
-            {QUICK_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.username}
-                type="button"
-                onClick={() => setUsername(acc.username)}
-                className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition"
-              >
-                {acc.label}
-              </button>
-            ))}
           </div>
 
           {error && (
