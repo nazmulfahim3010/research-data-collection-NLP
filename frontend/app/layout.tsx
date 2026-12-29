@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BDTMS — Bangla Dependency Treebank Management System",
-  description: "Academic research platform for Bangla sentence collection, review, and UD dependency annotation.",
+  title: "Research Data Collection & Bangla Dependency Treebank",
+  description: "Academic research platform for Bangla sentence collection, provenance tracking, and UD dependency annotation.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
