@@ -11,6 +11,7 @@ interface StoredUser {
   full_name: string;
   email: string;
   role: string;
+  can_annotate?: boolean;
 }
 
 export function AppNav({ title }: { title: string }) {
@@ -49,6 +50,12 @@ export function AppNav({ title }: { title: string }) {
           {user?.role === "admin" && (
             <div className="hidden md:flex items-center gap-1.5 text-xs">
               <Link href="/admin" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Admin</Link>
+              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Collector</Link>
+              <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
+            </div>
+          )}
+          {user?.role === "collector" && user.can_annotate && (
+            <div className="hidden md:flex items-center gap-1.5 text-xs">
               <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Collector</Link>
               <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
             </div>

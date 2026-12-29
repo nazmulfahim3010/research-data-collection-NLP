@@ -36,15 +36,23 @@ async def lifespan(_app: FastAPI):
                 db.add(Collector(user_id=su.id, assigned_target=333, status="active"))
 
             dev_accounts = [
-                ("Principal Researcher", "admin", "admin@bdtms.org", "admin", None),
-                ("Collector 01", "collector01", "collector01@bdtms.org", "collector", 333),
-                ("Collector 02", "collector02", "collector02@bdtms.org", "collector", 333),
-                ("Collector 03", "collector03", "collector03@bdtms.org", "collector", 334),
-                ("Annotator 01", "annotator01", "annotator01@bdtms.org", "annotator", None),
+                ("Principal Researcher", "admin", "admin@bdtms.org", "admin", True, None),
+                ("Thasfiya", "Thasfiya2202", None, "collector", True, 333),
+                ("Collector 01", "collector01", "collector01@bdtms.org", "collector", False, 333),
+                ("Collector 02", "collector02", "collector02@bdtms.org", "collector", False, 333),
+                ("Collector 03", "collector03", "collector03@bdtms.org", "collector", False, 334),
+                ("Annotator 01", "annotator01", "annotator01@bdtms.org", "annotator", True, None),
             ]
-            for name, uname, email, role, target in dev_accounts:
-                if not db.query(User).filter((User.username == uname) | (User.email == email)).first():
-                    u = User(username=uname, full_name=name, email=email, role=role, is_active=True)
+            for name, uname, email, role, can_ann, target in dev_accounts:
+                if not db.query(User).filter(User.username == uname).first():
+                    u = User(
+                        username=uname,
+                        full_name=name,
+                        email=email,
+                        role=role,
+                        can_annotate=can_ann,
+                        is_active=True,
+                    )
                     db.add(u)
                     db.flush()
                     if role == "collector" and target is not None:

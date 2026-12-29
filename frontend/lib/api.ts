@@ -5,7 +5,7 @@ export function getToken(): string | null {
   return localStorage.getItem("bdtms_token");
 }
 
-export function setAuth(token: string, user: { id: string; email: string; full_name: string; role: string }) {
+export function setAuth(token: string, user: { id: string; email: string; full_name: string; role: string; can_annotate?: boolean }) {
   localStorage.setItem("bdtms_token", token);
   localStorage.setItem("bdtms_user", JSON.stringify(user));
 }

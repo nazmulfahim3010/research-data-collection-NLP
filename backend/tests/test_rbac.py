@@ -80,3 +80,21 @@ def test_username_only_login_and_superuser_multi_workspace(client: TestClient, d
     assert client.get("/api/v1/admin/users", headers=headers).status_code == 200
     assert client.get("/api/v1/sentences", headers=headers).status_code == 200
     assert client.get("/api/v1/annotations/assigned", headers=headers).status_code == 200
+
+
+def test_collector_with_annotator_access_thasfiya(client: TestClient, db_session: Session) -> None:
+    u = User(username="Thasfiya2202", full_name="Thasfiya", email=None, role="collector", can_annotate=True, is_active=True)
+    db_session.add(u)
+    db_session.flush()
+    db_session.add(Collector(user_id=u.id, assigned_target=333, status="active"))
+    db_session.commit()
+
+    login_resp = client.post("/api/v1/auth/login", json={"username": "Thasfiya2202"})
+    assert login_resp.status_code == 200
+    assert login_resp.json()["user"]["can_annotate"] is True
+    headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
+
+    # Can access Collector & Annotator endpoints, but NOT Admin endpoints
+    assert client.get("/api/v1/sentences", headers=headers).status_code == 200
+    assert client.get("/api/v1/annotations/assigned", headers=headers).status_code == 200
+    assert client.get("/api/v1/admin/users", headers=headers).status_code == 403

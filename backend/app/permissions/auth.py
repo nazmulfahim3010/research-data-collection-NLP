@@ -63,7 +63,10 @@ def get_current_user(
 
 def require_role(*allowed_roles: str):
     def _checker(current_user: User = Depends(get_current_user)) -> User:
-        if current_user.role not in allowed_roles:
+        has_role = current_user.role in allowed_roles or (
+            "annotator" in allowed_roles and getattr(current_user, "can_annotate", False)
+        )
+        if not has_role:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Role '{current_user.role}' is not authorized for this operation",

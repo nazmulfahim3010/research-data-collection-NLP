@@ -17,6 +17,7 @@ class UserOut(BaseModel):
     full_name: str
     email: str | None = None
     role: str
+    can_annotate: bool = False
     is_active: bool
 
     model_config = {"from_attributes": True}
@@ -27,6 +28,7 @@ class CreateUserIn(BaseModel):
     full_name: str
     email: EmailStr | None = None
     role: str = "collector"
+    can_annotate: bool = False
     assigned_target: int = 333
 
 
@@ -94,6 +96,7 @@ def create_user(
         full_name=body.full_name,
         email=body.email,
         role=body.role,
+        can_annotate=body.can_annotate,
         is_active=True,
     )
     db.add(user)

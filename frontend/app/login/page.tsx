@@ -8,11 +8,12 @@ import { apiFetch, setAuth } from "@/lib/api";
 
 interface LoginResp {
   access_token: string;
-  user: { id: string; username?: string | null; email?: string | null; full_name: string; role: string };
+  user: { id: string; username?: string | null; email?: string | null; full_name: string; role: string; can_annotate?: boolean };
 }
 
 const QUICK_ACCOUNTS = [
   { label: "nazmulfahim3010 (All Access)", username: "nazmulfahim3010" },
+  { label: "Thasfiya2202 (Collector + Annotator)", username: "Thasfiya2202" },
   { label: "collector01", username: "collector01" },
   { label: "annotator01", username: "annotator01" },
 ];
@@ -37,6 +38,7 @@ export default function LoginPage() {
         email: res.user.email || res.user.username || "",
         full_name: res.user.full_name,
         role: res.user.role,
+        can_annotate: res.user.can_annotate,
       });
       if (res.user.role === "admin") router.push("/admin");
       else if (res.user.role === "annotator") router.push("/annotation");
