@@ -62,3 +62,21 @@ def test_admin_creates_and_deactivates_collector(client: TestClient, db_session:
     token = create_access_token(user_id, "c01@bdtms.org", "collector")
     me_resp = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me_resp.status_code == 403
+
+
+def test_username_only_login_and_superuser_multi_workspace(client: TestClient, db_session: Session) -> None:
+    # Create super-user nazmulfahim3010 with admin role + collector profile (no email needed)
+    su = User(username="nazmulfahim3010", full_name="Nazmul Fahim", email=None, role="admin", is_active=True)
+    db_session.add(su)
+    db_session.flush()
+    db_session.add(Collector(user_id=su.id, assigned_target=333, status="active"))
+    db_session.commit()
+
+    login_resp = client.post("/api/v1/auth/login", json={"username": "nazmulfahim3010"})
+    assert login_resp.status_code == 200
+    headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
+
+    # Can access Admin, Collector, and Annotator endpoints
+    assert client.get("/api/v1/admin/users", headers=headers).status_code == 200
+    assert client.get("/api/v1/sentences", headers=headers).status_code == 200
+    assert client.get("/api/v1/annotations/assigned", headers=headers).status_code == 200

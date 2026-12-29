@@ -46,6 +46,13 @@ export function AppNav({ title }: { title: string }) {
         </div>
 
         <div className="flex items-center gap-3">
+          {user?.role === "admin" && (
+            <div className="hidden md:flex items-center gap-1.5 text-xs">
+              <Link href="/admin" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Admin</Link>
+              <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Collector</Link>
+              <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
+            </div>
+          )}
           {user && (
             <div className="hidden sm:flex items-center gap-2 text-xs">
               <span className="font-medium text-slate-700">{user.full_name}</span>

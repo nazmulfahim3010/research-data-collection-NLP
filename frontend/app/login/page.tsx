@@ -8,18 +8,18 @@ import { apiFetch, setAuth } from "@/lib/api";
 
 interface LoginResp {
   access_token: string;
-  user: { id: string; email: string; full_name: string; role: string };
+  user: { id: string; username?: string | null; email?: string | null; full_name: string; role: string };
 }
 
 const QUICK_ACCOUNTS = [
-  { label: "Admin", email: "admin@bdtms.org" },
-  { label: "Collector 01", email: "collector01@bdtms.org" },
-  { label: "Annotator 01", email: "annotator01@bdtms.org" },
+  { label: "nazmulfahim3010 (All Access)", username: "nazmulfahim3010" },
+  { label: "collector01", username: "collector01" },
+  { label: "annotator01", username: "annotator01" },
 ];
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -28,11 +28,16 @@ export default function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await apiFetch<LoginResp>("/auth/dev-login", {
+      const res = await apiFetch<LoginResp>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ username }),
       });
-      setAuth(res.access_token, res.user);
+      setAuth(res.access_token, {
+        id: res.user.id,
+        email: res.user.email || res.user.username || "",
+        full_name: res.user.full_name,
+        role: res.user.role,
+      });
       if (res.user.role === "admin") router.push("/admin");
       else if (res.user.role === "annotator") router.push("/annotation");
       else router.push("/collector");
@@ -61,14 +66,14 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
-              Email Address
+              Username
             </label>
             <input
-              type="email"
+              type="text"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="collector01@bdtms.org"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="nazmulfahim3010"
               className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
             />
           </div>
@@ -77,9 +82,9 @@ export default function LoginPage() {
             <span className="text-xs text-slate-500">Quick fill:</span>
             {QUICK_ACCOUNTS.map((acc) => (
               <button
-                key={acc.email}
+                key={acc.username}
                 type="button"
-                onClick={() => setEmail(acc.email)}
+                onClick={() => setUsername(acc.username)}
                 className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition"
               >
                 {acc.label}

@@ -22,16 +22,29 @@ async def lifespan(_app: FastAPI):
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
             seed_initial_data(db)
+            # Primary super-user: Admin + Collector + Annotator access
+            if not db.query(User).filter(User.username == "nazmulfahim3010").first():
+                su = User(
+                    username="nazmulfahim3010",
+                    full_name="Nazmul Fahim (Admin)",
+                    email="nazmulfahim3010@bdtms.org",
+                    role="admin",
+                    is_active=True,
+                )
+                db.add(su)
+                db.flush()
+                db.add(Collector(user_id=su.id, assigned_target=333, status="active"))
+
             dev_accounts = [
-                ("Principal Researcher", "admin@bdtms.org", "admin", None),
-                ("Collector 01", "collector01@bdtms.org", "collector", 333),
-                ("Collector 02", "collector02@bdtms.org", "collector", 333),
-                ("Collector 03", "collector03@bdtms.org", "collector", 334),
-                ("Annotator 01", "annotator01@bdtms.org", "annotator", None),
+                ("Principal Researcher", "admin", "admin@bdtms.org", "admin", None),
+                ("Collector 01", "collector01", "collector01@bdtms.org", "collector", 333),
+                ("Collector 02", "collector02", "collector02@bdtms.org", "collector", 333),
+                ("Collector 03", "collector03", "collector03@bdtms.org", "collector", 334),
+                ("Annotator 01", "annotator01", "annotator01@bdtms.org", "annotator", None),
             ]
-            for name, email, role, target in dev_accounts:
-                if not db.query(User).filter(User.email == email).first():
-                    u = User(full_name=name, email=email, role=role, is_active=True)
+            for name, uname, email, role, target in dev_accounts:
+                if not db.query(User).filter((User.username == uname) | (User.email == email)).first():
+                    u = User(username=uname, full_name=name, email=email, role=role, is_active=True)
                     db.add(u)
                     db.flush()
                     if role == "collector" and target is not None:

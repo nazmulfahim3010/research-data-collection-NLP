@@ -13,8 +13,9 @@ router = APIRouter(tags=["auth-and-users"])
 
 class UserOut(BaseModel):
     id: str
+    username: str | None = None
     full_name: str
-    email: str
+    email: str | None = None
     role: str
     is_active: bool
 
@@ -22,8 +23,9 @@ class UserOut(BaseModel):
 
 
 class CreateUserIn(BaseModel):
+    username: str | None = None
     full_name: str
-    email: EmailStr
+    email: EmailStr | None = None
     role: str = "collector"
     assigned_target: int = 333
 
@@ -33,8 +35,9 @@ class UpdateUserStatusIn(BaseModel):
     reason: str | None = None
 
 
-class DevLoginIn(BaseModel):
-    email: EmailStr
+class LoginIn(BaseModel):
+    username: str | None = None
+    email: EmailStr | None = None
 
 
 @router.get("/auth/me", response_model=UserOut)
@@ -42,17 +45,25 @@ def get_me(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
-@router.post("/auth/dev-login")
-def dev_login(body: DevLoginIn, db: Session = Depends(get_db)) -> dict:
-    if settings.app_env != "development":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Disabled outside development")
-    user = db.query(User).filter(User.email == body.email).first()
+@router.post("/auth/login")
+def username_login(body: LoginIn, db: Session = Depends(get_db)) -> dict:
+    ident = (body.username or body.email or "").strip()
+    if not ident:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Username or email is required")
+    user = db.query(User).filter((User.username == ident) | (User.email == ident)).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated")
-    token = create_access_token(user.id, user.email, user.role)
+    token = create_access_token(user.id, user.email or user.username or user.id, user.role)
     return {"access_token": token, "token_type": "bearer", "user": UserOut.model_validate(user)}
+
+
+@router.post("/auth/dev-login")
+def dev_login(body: LoginIn, db: Session = Depends(get_db)) -> dict:
+    if settings.app_env != "development":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Disabled outside development")
+    return username_login(body, db)
 
 
 @router.get("/admin/users", response_model=list[UserOut])
@@ -71,14 +82,24 @@ def create_user(
 ) -> User:
     if body.role not in {"admin", "collector", "annotator"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid role")
-    if db.query(User).filter(User.email == body.email).first():
+    if not body.username and not body.email:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Username or email is required")
+    if body.username and db.query(User).filter(User.username == body.username).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already registered")
+    if body.email and db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
-    user = User(full_name=body.full_name, email=body.email, role=body.role, is_active=True)
+    user = User(
+        username=body.username,
+        full_name=body.full_name,
+        email=body.email,
+        role=body.role,
+        is_active=True,
+    )
     db.add(user)
     db.flush()
 
-    if body.role == "collector":
+    if body.role in {"collector", "admin"}:
         db.add(Collector(user_id=user.id, assigned_target=body.assigned_target, status="active"))
 
     record_change_log(
@@ -87,7 +108,7 @@ def create_user(
         action_type="user_created",
         entity_type="user",
         entity_id=user.id,
-        new_values={"email": user.email, "role": user.role},
+        new_values={"username": user.username, "email": user.email, "role": user.role},
     )
     db.commit()
     db.refresh(user)
