@@ -322,22 +322,22 @@ INSERT INTO grammatical_tags (id, name, slug, is_primary_stratum, target_count) 
 INSERT INTO grammatical_tags (id, name, slug, is_primary_stratum, target_count) VALUES ('bc9fd92a-04ae-4e76-9d4a-cc39f707df04', 'Conditional Clause', 'conditional-clause', false, NULL) ON CONFLICT (slug) DO NOTHING;
 
 -- Seed Quota Configs
-INSERT INTO quota_configs (id, key, value_json) VALUES ('c2c8da68-8050-415c-b7ff-71cc8734108d', 'total_target', '{"target": 1000}'::json) ON CONFLICT (key) DO NOTHING;
-INSERT INTO quota_configs (id, key, value_json) VALUES ('456b1250-2af1-4ffe-a356-0389cea02b04', 'length_bounds', '{"short": [5, 10], "medium": [11, 15], "long": [16, null]}'::json) ON CONFLICT (key) DO NOTHING;
-INSERT INTO quota_configs (id, key, value_json) VALUES ('df073c21-093b-4824-bff7-88b8e6897294', 'length_targets', '{"short": 333, "medium": 334, "long": 333}'::json) ON CONFLICT (key) DO NOTHING;
-INSERT INTO quota_configs (id, key, value_json) VALUES ('b7f80575-c2cb-475b-beaa-d29c37ae38a1', 'fuzzy_duplicate_threshold', '{"threshold": 85.0}'::json) ON CONFLICT (key) DO NOTHING;
-INSERT INTO quota_configs (id, key, value_json) VALUES ('42ea47df-fbb0-46a6-a442-7170edf99ca0', 'min_sentence_tokens', '{"min_tokens": 5}'::json) ON CONFLICT (key) DO NOTHING;
+INSERT INTO quota_configs (id, key, value_json, updated_at) VALUES ('c2c8da68-8050-415c-b7ff-71cc8734108d', 'total_target', '{"target": 1000}'::json, NOW()) ON CONFLICT (key) DO NOTHING;
+INSERT INTO quota_configs (id, key, value_json, updated_at) VALUES ('456b1250-2af1-4ffe-a356-0389cea02b04', 'length_bounds', '{"short": [5, 10], "medium": [11, 15], "long": [16, null]}'::json, NOW()) ON CONFLICT (key) DO NOTHING;
+INSERT INTO quota_configs (id, key, value_json, updated_at) VALUES ('df073c21-093b-4824-bff7-88b8e6897294', 'length_targets', '{"short": 333, "medium": 334, "long": 333}'::json, NOW()) ON CONFLICT (key) DO NOTHING;
+INSERT INTO quota_configs (id, key, value_json, updated_at) VALUES ('b7f80575-c2cb-475b-beaa-d29c37ae38a1', 'fuzzy_duplicate_threshold', '{"threshold": 85.0}'::json, NOW()) ON CONFLICT (key) DO NOTHING;
+INSERT INTO quota_configs (id, key, value_json, updated_at) VALUES ('42ea47df-fbb0-46a6-a442-7170edf99ca0', 'min_sentence_tokens', '{"min_tokens": 5}'::json, NOW()) ON CONFLICT (key) DO NOTHING;
 
 -- Seed Team Accounts (nazmulfahim3010, Thasfiya2202, saimon2302)
-INSERT INTO users (id, username, full_name, role, can_annotate, is_active)
+INSERT INTO users (id, username, full_name, role, can_annotate, is_active, created_at, updated_at)
 VALUES
-  (gen_random_uuid()::text, 'nazmulfahim3010', 'Nazmul Fahim (Admin)', 'admin', true, true),
-  (gen_random_uuid()::text, 'Thasfiya2202', 'Thasfiya', 'collector', true, true),
-  (gen_random_uuid()::text, 'saimon2302', 'Saimon', 'collector', false, true)
+  (gen_random_uuid()::text, 'nazmulfahim3010', 'Nazmul Fahim (Admin)', 'admin', true, true, NOW(), NOW()),
+  (gen_random_uuid()::text, 'Thasfiya2202', 'Thasfiya', 'collector', true, true, NOW(), NOW()),
+  (gen_random_uuid()::text, 'saimon2302', 'Saimon', 'collector', false, true, NOW(), NOW())
 ON CONFLICT (username) DO NOTHING;
 
-INSERT INTO collectors (id, user_id, assigned_target, status)
-SELECT gen_random_uuid()::text, u.id, 333, 'active'
+INSERT INTO collectors (id, user_id, assigned_target, joined_at, status)
+SELECT gen_random_uuid()::text, u.id, 333, NOW(), 'active'
 FROM users u
 WHERE u.username IN ('nazmulfahim3010', 'Thasfiya2202', 'saimon2302')
   AND NOT EXISTS (SELECT 1 FROM collectors c WHERE c.user_id = u.id);
