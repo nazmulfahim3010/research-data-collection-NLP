@@ -42,21 +42,40 @@ interface QueueRow {
   source: { source_name: string; permission_status: string };
 }
 
+interface UserRow {
+  id: string;
+  username: string | null;
+  full_name: string;
+  email: string | null;
+  role: string;
+  can_annotate: boolean;
+  is_active: boolean;
+}
+
 const PIE_COLORS = ["#4f46e5", "#059669", "#d97706", "#0284c7", "#e11d48"];
 
 export default function AdminPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [queue, setQueue] = useState<QueueRow[]>([]);
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [newUsername, setNewUsername] = useState("");
+  const [newFullName, setNewFullName] = useState("");
+  const [newRole, setNewRole] = useState("collector");
+  const [newCanAnnotate, setNewCanAnnotate] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [userMsg, setUserMsg] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function loadDashboard() {
-    const [sum, q] = await Promise.all([
+    const [sum, q, u] = await Promise.all([
       apiFetch<Summary>("/analytics/summary"),
       apiFetch<QueueRow[]>("/admin/reviews/queue?status_filter=submitted"),
+      apiFetch<UserRow[]>("/admin/users"),
     ]);
     setSummary(sum);
     setQueue(q);
+    setUsers(u);
   }
 
   useEffect(() => {
@@ -95,6 +114,45 @@ export default function AdminPage() {
     a.download = `bdtms_export.${format}`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function createAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setUserMsg(null);
+    try {
+      await apiFetch("/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          username: newUsername.trim(),
+          full_name: newFullName.trim(),
+          role: newRole,
+          can_annotate: newRole === "annotator" || newRole === "admin" ? true : newCanAnnotate,
+          email: newEmail.trim() || null,
+        }),
+      });
+      setNewUsername("");
+      setNewFullName("");
+      setNewEmail("");
+      setNewCanAnnotate(false);
+      setUserMsg("Account created successfully.");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create account");
+    }
+  }
+
+  async function toggleUserStatus(u: UserRow) {
+    setError(null);
+    try {
+      await apiFetch(`/admin/users/${u.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: !u.is_active, reason: "Admin panel toggle" }),
+      });
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update account status");
+    }
   }
 
   const lengthData = summary
@@ -268,6 +326,71 @@ export default function AdminPage() {
             {queue.length === 0 && (
               <p className="py-4 text-center text-sm text-slate-500">No pending submissions in queue.</p>
             )}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+          <h2 className="text-lg font-semibold text-slate-900">User &amp; Account Management</h2>
+          <form onSubmit={createAccount} className="grid grid-cols-1 gap-3 md:grid-cols-6 items-end">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Username *</label>
+              <input required value={newUsername} onChange={(e) => setNewUsername(e.target.value)} placeholder="e.g. rahim24" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Full Name *</label>
+              <input required value={newFullName} onChange={(e) => setNewFullName(e.target.value)} placeholder="Full Name" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Role</label>
+              <select value={newRole} onChange={(e) => setNewRole(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="collector">Collector</option>
+                <option value="annotator">Annotator</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Email (optional)</label>
+              <input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="optional@email.com" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 pb-2.5">
+              <input type="checkbox" checked={newCanAnnotate} onChange={(e) => setNewCanAnnotate(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
+              Grant Annotator Access
+            </label>
+            <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+              Create Account
+            </button>
+          </form>
+          {userMsg && <p className="text-xs font-medium text-emerald-700">{userMsg}</p>}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                  <th className="py-2">Username</th>
+                  <th className="py-2">Full Name</th>
+                  <th className="py-2">Role</th>
+                  <th className="py-2">Annotator</th>
+                  <th className="py-2">Status</th>
+                  <th className="py-2">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
+                    <td className="py-2.5 font-mono text-xs text-slate-900">{u.username || "—"}</td>
+                    <td className="py-2.5 text-slate-900">{u.full_name}</td>
+                    <td className="py-2.5 capitalize text-slate-700">{u.role}</td>
+                    <td className="py-2.5 text-xs">{u.can_annotate || u.role !== "collector" ? "Yes" : "No"}</td>
+                    <td className="py-2.5 text-xs font-medium">{u.is_active ? "Active" : "Deactivated"}</td>
+                    <td className="py-2.5">
+                      <button onClick={() => toggleUserStatus(u)} className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                        {u.is_active ? "Deactivate" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 
