@@ -271,7 +271,13 @@ def get_analytics_summary(
     total_cfg = db.query(QuotaConfig).filter(QuotaConfig.key == "total_target").first()
 
     collector_progress = []
-    for col, usr in db.query(Collector, User).join(User, Collector.user_id == User.id).order_by(User.full_name).all():
+    for col, usr in (
+        db.query(Collector, User)
+        .join(User, Collector.user_id == User.id)
+        .filter(User.role == "collector")
+        .order_by(User.full_name)
+        .all()
+    ):
         col_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all()
         c_approved = sum(1 for s in col_sents if s.status == "approved")
         c_submitted = sum(1 for s in col_sents if s.status != "draft")
