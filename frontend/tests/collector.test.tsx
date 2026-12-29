@@ -1,0 +1,172 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import CollectorPage from "@/app/collector/page";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  BarChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Bar: () => <div />,
+  XAxis: () => <div />,
+  YAxis: () => <div />,
+  CartesianGrid: () => <div />,
+  Tooltip: () => <div />,
+  Legend: () => <div />,
+}));
+
+const TAXONOMIES = {
+  domains: [{ id: "dom-lit", name: "Literature and Textbooks", is_primary_stratum: false }],
+  grammatical_tags: [
+    { id: "str-gen", name: "General / Standard", is_primary_stratum: true },
+    { id: "str-comp", name: "Compound Verb", is_primary_stratum: true },
+    { id: "sec-rel", name: "Relative Clause", is_primary_stratum: false },
+  ],
+};
+
+function makeAnalyzeItem(index: number, text: string, isValid = true) {
+  return {
+    index,
+    sentence_text: text,
+    word_count: isValid ? 8 : 2,
+    char_count: text.length,
+    length_category: "short",
+    is_valid: isValid,
+    errors: isValid ? [] : ["Sentence must have at least 5 tokens (found 2)."],
+    warnings: [],
+    exact_duplicate_id: null,
+    intra_batch_duplicate_of: null,
+    fuzzy_matches: [],
+    suggested_primary_stratum: {
+      id: "str-gen",
+      name: "General / Standard",
+      detection_method: "rule-based",
+      confidence: "low",
+      matched_cues: [],
+    },
+  };
+}
+
+describe("Unified CollectorPage (/collector)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("extracts a single-sentence paragraph into a review card", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/taxonomies")) return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/sentences")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/analytics/summary")) return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/batches/analyze")) {
+        return new Response(
+          JSON.stringify({ total_extracted: 1, items: [makeAnalyzeItem(1, "আমি প্রতিদিন সকালে স্কুলে যাই এবং পড়াশোনা করি।")] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CollectorPage />);
+    await waitFor(() => expect(screen.getByText("Analyze Paragraph")).toBeTruthy());
+
+    const input = screen.getByPlaceholderText(/সম্পূর্ণ বাংলা অনুচ্ছেদ/);
+    fireEvent.change(input, { target: { value: "আমি প্রতিদিন সকালে স্কুলে যাই এবং পড়াশোনা করি।" } });
+    fireEvent.click(screen.getByText("Analyze Paragraph"));
+
+    await waitFor(() => expect(screen.getByTestId("batch-card-1")).toBeTruthy());
+    expect(screen.getByText("Send All Selected to Admin (1)")).toBeTruthy();
+
+    // Test 1-click Confirm Suggestion & Bangla Cheat Sheet toggle
+    fireEvent.click(screen.getByText("Confirm Suggestion"));
+    expect(screen.getByText("Collector Confirmed")).toBeTruthy();
+    fireEvent.click(screen.getByText(/বাংলা বাক্য সংগ্রহ: সহজ ব্যাকরণ নির্দেশিকা/));
+    expect(screen.getByText("সহজে চেনার উপায়")).toBeTruthy();
+  });
+
+  it("extracts 4-sentence paragraph into 4 cards, supports edit/split/merge/select/retry and submits shared metadata", async () => {
+    let submitCalls = 0;
+    let submittedPayload: Record<string, unknown> | null = null;
+
+    const winterItems = [
+      makeAnalyzeItem(1, "শীতকাল আমার সবচেয়ে প্রিয় ঋতু।", true),
+      makeAnalyzeItem(2, "এ সময় প্রকৃতি থাকে শান্ত ও নির্মল, আর সকালবেলায় হালকা কুয়াশা ও মিষ্টি রোদ মন ভরিয়ে দেয়।", true),
+      makeAnalyzeItem(3, "ছোট।", false),
+      makeAnalyzeItem(4, "সব মিলিয়ে শীতকাল আমাকে আনন্দ ও সতেজতা এনে দেয়, তাই ঋতুটি আমার এত প্রিয়।", true),
+    ];
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/taxonomies")) return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/sentences")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/analytics/summary")) return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.endsWith("/batches/analyze")) {
+        return new Response(JSON.stringify({ total_extracted: 4, items: winterItems }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.endsWith("/batches/submit")) {
+        submitCalls += 1;
+        submittedPayload = JSON.parse(String(init?.body || "{}"));
+        if (submitCalls === 1) {
+          return new Response(JSON.stringify({ detail: "Temporary network error" }), { status: 503, headers: { "Content-Type": "application/json" } });
+        }
+        return new Response(JSON.stringify({ batch_id: "b-1", saved_count: 3, skipped: [] }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response("{}", { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<CollectorPage />);
+    await waitFor(() => expect(screen.getByPlaceholderText("e.g. Prothom Alo")).toBeTruthy());
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. Prothom Alo"), { target: { value: "Prothom Alo" } });
+    fireEvent.change(screen.getByPlaceholderText("https://..."), { target: { value: "https://prothomalo.com/w" } });
+
+    const input = screen.getByPlaceholderText(/সম্পূর্ণ বাংলা অনুচ্ছেদ/);
+    fireEvent.change(input, {
+      target: {
+        value:
+          "শীতকাল আমার সবচেয়ে প্রিয় ঋতু। এ সময় প্রকৃতি থাকে শান্ত ও নির্মল। ছোট। সব মিলিয়ে শীতকাল আমাকে আনন্দ ও সতেজতা এনে দেয়।",
+      },
+    });
+    fireEvent.click(screen.getByText("Analyze Paragraph"));
+
+    await waitFor(() => expect(screen.getByTestId("batch-card-4")).toBeTruthy());
+    // 3 valid selected, 1 invalid deselected
+    expect(screen.getByText("Send All Selected to Admin (3)")).toBeTruthy();
+
+    // Test Deselect All and Select All Valid
+    fireEvent.click(screen.getByText("Deselect All"));
+    expect(screen.getByText("Send All Selected to Admin (0)")).toBeTruthy();
+    fireEvent.click(screen.getByText("Select All Valid"));
+    expect(screen.getByText("Send All Selected to Admin (3)")).toBeTruthy();
+
+    // Test independent edit on card 1
+    const editBox1 = screen.getByLabelText("Edit sentence 1") as HTMLTextAreaElement;
+    fireEvent.change(editBox1, { target: { value: "শীতকাল আমার সবচেয়ে প্রিয় ঋতু এবং সুন্দর।" } });
+    expect(editBox1.value).toContain("এবং সুন্দর");
+
+    // Test Split & Merge controls
+    const splitButtons = screen.getAllByTitle("Split sentence");
+    fireEvent.click(splitButtons[0]);
+    await waitFor(() => expect(screen.getByTestId("batch-card-5")).toBeTruthy());
+    const mergeButtons = screen.getAllByTitle("Merge with next sentence");
+    fireEvent.click(mergeButtons[0]);
+    await waitFor(() => expect(screen.queryByTestId("batch-card-5")).toBeNull());
+
+    // Submit -> fails first (503), then Retry Submit succeeds with same idempotency_key
+    fireEvent.click(screen.getByText(/Send All Selected to Admin/));
+    await waitFor(() => expect(screen.getByText("Retry Submit")).toBeTruthy());
+    const firstKey = (submittedPayload as unknown as { idempotency_key: string }).idempotency_key;
+
+    fireEvent.click(screen.getByText("Retry Submit"));
+    await waitFor(() => expect(screen.getByText(/Sent 3 sentence\(s\) to Admin/)).toBeTruthy());
+    expect((submittedPayload as unknown as { idempotency_key: string }).idempotency_key).toBe(firstKey);
+    expect((submittedPayload as unknown as { source: { source_name: string } }).source.source_name).toBe("Prothom Alo");
+  });
+});

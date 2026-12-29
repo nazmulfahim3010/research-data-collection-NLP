@@ -1,0 +1,295 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Download } from "lucide-react";
+import { AppNav } from "@/components/AppNav";
+import { CollectorProgressPanel, CollectorProgressRow } from "@/components/CollectorProgressPanel";
+import { StatusBadge } from "@/components/StatusBadge";
+import { apiFetch, getToken } from "@/lib/api";
+
+interface Summary {
+  total_target: number;
+  total_submitted: number;
+  total_approved: number;
+  total_pending: number;
+  total_revision_requested: number;
+  pending_duplicate_warnings: number;
+  length_distribution_approved: Record<string, number>;
+  domain_distribution_approved: { domain: string; target: number | null; approved: number }[];
+  strata_distribution_approved: { stratum: string; target: number | null; approved: number }[];
+  collector_progress: CollectorProgressRow[];
+}
+
+interface QueueRow {
+  id: string;
+  sentence_text: string;
+  word_count: number;
+  length_category: string;
+  status: string;
+  source: { source_name: string; permission_status: string };
+}
+
+const PIE_COLORS = ["#4f46e5", "#059669", "#d97706", "#0284c7", "#e11d48"];
+
+export default function AdminPage() {
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [queue, setQueue] = useState<QueueRow[]>([]);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadDashboard() {
+    const [sum, q] = await Promise.all([
+      apiFetch<Summary>("/analytics/summary"),
+      apiFetch<QueueRow[]>("/admin/reviews/queue?status_filter=submitted"),
+    ]);
+    setSummary(sum);
+    setQueue(q);
+  }
+
+  useEffect(() => {
+    loadDashboard().catch((e) => setError(e.message));
+  }, []);
+
+  async function decide(id: string, decision: string) {
+    setError(null);
+    try {
+      await apiFetch(`/admin/reviews/${id}`, {
+        method: "POST",
+        body: JSON.stringify({ decision, reason: reason || null }),
+      });
+      setReason("");
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Review failed");
+    }
+  }
+
+  async function downloadExport(format: "csv" | "json" | "conllu" | "zip") {
+    const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+    const token = getToken();
+    const res = await fetch(`${base}/exports/${format}`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      setError(`Export failed: ${res.statusText}`);
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bdtms_export.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const lengthData = summary
+    ? [
+        { name: "Short (5-10)", approved: summary.length_distribution_approved.short || 0, target: 333 },
+        { name: "Medium (11-15)", approved: summary.length_distribution_approved.medium || 0, target: 334 },
+        { name: "Long (16+)", approved: summary.length_distribution_approved.long || 0, target: 333 },
+      ]
+    : [];
+
+  const strataData = summary
+    ? summary.strata_distribution_approved.map((s) => ({
+        name: s.stratum.split(" ")[0],
+        approved: s.approved,
+        target: s.target || 0,
+      }))
+    : [];
+
+  const domainData = summary
+    ? summary.domain_distribution_approved.map((d) => ({
+        name: d.domain,
+        value: d.approved,
+      }))
+    : [];
+
+  const progressPct = summary ? Math.min(100, Math.round((summary.total_approved / Math.max(1, summary.total_target)) * 100)) : 0;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <AppNav title="Admin Research Dashboard" />
+      <main className="mx-auto max-w-7xl p-6 space-y-6">
+        {summary && (
+          <>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-semibold text-slate-800">Overall Corpus Collection Progress</span>
+                <span className="font-bold text-indigo-700">
+                  {summary.total_approved} / {summary.total_target} Approved ({progressPct}%)
+                </span>
+              </div>
+              <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${progressPct}%` }} />
+              </div>
+            </section>
+
+            <section className="grid grid-cols-2 gap-4 md:grid-cols-5">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+                <p className="text-xs font-medium text-slate-500">Dataset Target</p>
+                <p className="mt-1 text-2xl font-bold text-slate-900">{summary.total_target}</p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
+                <p className="text-xs font-medium text-emerald-700">Approved</p>
+                <p className="mt-1 text-2xl font-bold text-emerald-800">{summary.total_approved}</p>
+              </div>
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-xs">
+                <p className="text-xs font-medium text-indigo-700">Total Submitted</p>
+                <p className="mt-1 text-2xl font-bold text-indigo-800">{summary.total_submitted}</p>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+                <p className="text-xs font-medium text-amber-800">Pending Review</p>
+                <p className="mt-1 text-2xl font-bold text-amber-900">{summary.total_pending}</p>
+              </div>
+              <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 shadow-xs">
+                <p className="text-xs font-medium text-rose-700">Duplicate Warnings</p>
+                <p className="mt-1 text-2xl font-bold text-rose-800">{summary.pending_duplicate_warnings}</p>
+              </div>
+            </section>
+
+            <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-semibold text-slate-800 mb-3">Sentence Length vs Target</h2>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={lengthData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="name" tick={{ fill: "#475569", fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fill: "#475569", fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="approved" name="Approved" fill="#059669" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="target" name="Target" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-semibold text-slate-800 mb-3">Primary Grammatical Strata</h2>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={strataData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="name" tick={{ fill: "#475569", fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fill: "#475569", fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="approved" name="Approved" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="target" name="Target" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-semibold text-slate-800 mb-3">Approved by Domain</h2>
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={domainData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label>
+                        {domainData.map((_, idx) => (
+                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </section>
+
+            <CollectorProgressPanel rows={summary.collector_progress} />
+          </>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-lg font-semibold text-slate-900">Review Queue (Submitted)</h2>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Review reason (required for reject / revision)"
+              className="w-full sm:w-80 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none"
+            />
+          </div>
+
+          <div className="space-y-3">
+            {queue.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+              >
+                <div className="space-y-1">
+                  <p className="text-base font-medium text-slate-900">{item.sentence_text}</p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    <span>{item.word_count} words ({item.length_category})</span>
+                    <span>·</span>
+                    <span>{item.source.source_name} ({item.source.permission_status})</span>
+                    <StatusBadge status={item.status} />
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button onClick={() => decide(item.id, "approve")} className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                    Approve
+                  </button>
+                  <button onClick={() => decide(item.id, "request_revision")} className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">
+                    Revision
+                  </button>
+                  <button onClick={() => decide(item.id, "reject")} className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+            {queue.length === 0 && (
+              <p className="py-4 text-center text-sm text-slate-500">No pending submissions in queue.</p>
+            )}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Research Export Center</h2>
+            <p className="text-xs text-slate-600">Exports exclude unverified-rights records from public-release bundles.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(["csv", "json", "conllu", "zip"] as const).map((fmt) => (
+              <button
+                key={fmt}
+                onClick={() => downloadExport(fmt)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold uppercase text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {fmt}
+              </button>
+            ))}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

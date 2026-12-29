@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "graphify": {
+      "commit": "1ecd1cd3829bd02332ef0f11e3ea66ded9602560",
+      "computedHash": "f137c075ba3736410fe608726381a89d92c7d7282e1df26fabd7965fd678683e",
+      "skillPath": "graphify/skill.md",
+      "source": "graphify-labs/graphify",
+      "sourceType": "github"
+    },
+    "gravitas": {
+      "commit": "2ca8596f153ed3b3faef5c72b56b37cc25c1b251",
+      "computedHash": "5fc0d50d40b01cabaca7ed4b8473ec5fa765fc980b9ce8582b5d20caf8e8746c",
+      "skillPath": "skills/gravitas/SKILL.md",
+      "source": "udaysharmadev/Gravitas",
+      "sourceType": "github"
+    },
+    "ponytail": {
+      "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "computedHash": "56d72677aca02689ac89bd48734e8c19b40ab86716d1257eaf5f1238b43cda6b",
+      "skillPath": "skills/ponytail/SKILL.md",
+      "source": "dietrichgebert/ponytail",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

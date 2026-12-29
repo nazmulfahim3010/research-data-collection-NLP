@@ -1,0 +1,69 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.admin_reviews import router as admin_reviews_router
+from app.api.annotations import router as annotations_router
+from app.api.auth import router as auth_router
+from app.api.batches import router as batches_router
+from app.api.sentences import router as sentences_router
+from app.api.taxonomies import router as taxonomies_router
+from app.api.versions_exports import router as versions_exports_router
+from app.core.config import settings
+from app.database.seed import seed_initial_data
+from app.database.session import Base, SessionLocal, engine
+from app.models.core import Collector, User
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if settings.app_env == "development":
+        Base.metadata.create_all(bind=engine)
+        with SessionLocal() as db:
+            seed_initial_data(db)
+            dev_accounts = [
+                ("Principal Researcher", "admin@bdtms.org", "admin", None),
+                ("Collector 01", "collector01@bdtms.org", "collector", 333),
+                ("Collector 02", "collector02@bdtms.org", "collector", 333),
+                ("Collector 03", "collector03@bdtms.org", "collector", 334),
+                ("Annotator 01", "annotator01@bdtms.org", "annotator", None),
+            ]
+            for name, email, role, target in dev_accounts:
+                if not db.query(User).filter(User.email == email).first():
+                    u = User(full_name=name, email=email, role=role, is_active=True)
+                    db.add(u)
+                    db.flush()
+                    if role == "collector" and target is not None:
+                        db.add(Collector(user_id=u.id, assigned_target=target, status="active"))
+            db.commit()
+    yield
+
+
+app = FastAPI(
+    title="BDTMS API",
+    description="Bangla Dependency Treebank Management System",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(taxonomies_router, prefix="/api/v1")
+app.include_router(sentences_router, prefix="/api/v1")
+app.include_router(batches_router, prefix="/api/v1")
+app.include_router(admin_reviews_router, prefix="/api/v1")
+app.include_router(annotations_router, prefix="/api/v1")
+app.include_router(versions_exports_router, prefix="/api/v1")
+
+
+@app.get("/api/v1/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok", "env": settings.app_env}
