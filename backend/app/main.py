@@ -39,9 +39,6 @@ async def lifespan(_app: FastAPI):
                 ("Principal Researcher", "admin", "admin@bdtms.org", "admin", True, None),
                 ("Thasfiya", "Thasfiya2202", None, "collector", True, 333),
                 ("Saimon", "saimon2302", None, "collector", False, 333),
-                ("Collector 01", "collector01", "collector01@bdtms.org", "collector", False, 333),
-                ("Collector 02", "collector02", "collector02@bdtms.org", "collector", False, 333),
-                ("Collector 03", "collector03", "collector03@bdtms.org", "collector", False, 334),
                 ("Annotator 01", "annotator01", "annotator01@bdtms.org", "annotator", True, None),
             ]
             for name, uname, email, role, can_ann, target in dev_accounts:
