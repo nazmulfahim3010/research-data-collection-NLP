@@ -48,6 +48,7 @@ interface SentenceRow {
   word_count: number;
   length_category: string;
   status: string;
+  latest_review_reason?: string | null;
 }
 
 function makeKey(): string {
@@ -79,6 +80,8 @@ export default function CollectorPage() {
   const [domainProgress, setDomainProgress] = useState<DomainProgressRow[]>([]);
   const [strataProgress, setStrataProgress] = useState<StrataProgressRow[]>([]);
   const [totalTarget, setTotalTarget] = useState<number>(1000);
+  const [revEditingId, setRevEditingId] = useState<string | null>(null);
+  const [revEditingText, setRevEditingText] = useState<string>("");
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string; retryable?: boolean } | null>(null);
 
   const lastAnalyzedTextRef = useRef<string>("");
@@ -250,6 +253,22 @@ export default function CollectorPage() {
   const approvedCount = sentences.filter((s) => s.status === "approved").length;
   const pendingCount = sentences.filter((s) => s.status === "submitted" || s.status === "under_review").length;
   const revisionCount = sentences.filter((s) => s.status === "revision_requested").length;
+
+  async function resubmitRevision(id: string) {
+    setMessage(null);
+    try {
+      await apiFetch(`/sentences/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sentence_text: revEditingText, submit: true }),
+      });
+      setRevEditingId(null);
+      setRevEditingText("");
+      setMessage({ type: "ok", text: "Revised sentence resubmitted to Admin." });
+      await loadAll();
+    } catch (err) {
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Resubmission failed" });
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -437,10 +456,52 @@ export default function CollectorPage() {
               <tbody>
                 {sentences.map((s) => (
                   <tr key={s.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
-                    <td className="py-3 pr-4 text-slate-900">{s.sentence_text}</td>
+                    <td className="py-3 pr-4 text-slate-900 space-y-1.5">
+                      {revEditingId === s.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            rows={2}
+                            value={revEditingText}
+                            onChange={(e) => setRevEditingText(e.target.value)}
+                            className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => resubmitRevision(s.id)} className="rounded bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700">
+                              Resubmit
+                            </button>
+                            <button type="button" onClick={() => setRevEditingId(null)} className="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700">
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p>{s.sentence_text}</p>
+                          {s.status === "revision_requested" && s.latest_review_reason && (
+                            <p className="text-xs font-medium text-amber-800">
+                              Admin Note: {s.latest_review_reason}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </td>
                     <td className="py-3 text-slate-700">{s.word_count}</td>
                     <td className="py-3 capitalize text-slate-700">{s.length_category}</td>
-                    <td className="py-3"><StatusBadge status={s.status} /></td>
+                    <td className="py-3 space-y-1">
+                      <div><StatusBadge status={s.status} /></div>
+                      {s.status === "revision_requested" && revEditingId !== s.id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevEditingId(s.id);
+                            setRevEditingText(s.sentence_text);
+                          }}
+                          className="text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          Edit &amp; Resubmit
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {sentences.length === 0 && (

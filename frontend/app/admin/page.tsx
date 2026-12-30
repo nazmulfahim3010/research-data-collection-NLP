@@ -20,6 +20,16 @@ import { CollectorProgressPanel, CollectorProgressRow } from "@/components/Colle
 import { StatusBadge } from "@/components/StatusBadge";
 import { apiFetch, getToken } from "@/lib/api";
 
+interface AdminProgressRow {
+  admin_id: string;
+  admin_name: string;
+  total_submitted: number;
+  total_approved: number;
+  total_reviews_done: number;
+  active_days: number;
+  last_activity_at: string | null;
+}
+
 interface Summary {
   total_target: number;
   total_submitted: number;
@@ -31,6 +41,7 @@ interface Summary {
   domain_distribution_approved: { domain: string; target: number | null; approved: number }[];
   strata_distribution_approved: { stratum: string; target: number | null; approved: number }[];
   collector_progress: CollectorProgressRow[];
+  admin_progress?: AdminProgressRow[];
 }
 
 interface QueueRow {
@@ -39,7 +50,27 @@ interface QueueRow {
   word_count: number;
   length_category: string;
   status: string;
-  source: { source_name: string; permission_status: string };
+  domain_id: string;
+  domain_name?: string | null;
+  primary_structure_id: string;
+  primary_structure_name?: string | null;
+  secondary_tag_ids?: string[];
+  notes?: string | null;
+  submitted_by?: string;
+  submitted_by_username?: string | null;
+  source: {
+    source_name: string;
+    source_type?: string;
+    source_url?: string | null;
+    bibliographic_ref?: string | null;
+    permission_status: string;
+  };
+}
+
+interface TaxonomyOption {
+  id: string;
+  name: string;
+  is_primary_stratum?: boolean;
 }
 
 interface UserRow {
@@ -57,6 +88,21 @@ const PIE_COLORS = ["#4f46e5", "#059669", "#d97706", "#0284c7", "#e11d48"];
 export default function AdminPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [queue, setQueue] = useState<QueueRow[]>([]);
+  const [queueFilter, setQueueFilter] = useState<string>("submitted");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editedText, setEditedText] = useState<string>("");
+  const [editedStratumId, setEditedStratumId] = useState<string>("");
+  const [editedDomainId, setEditedDomainId] = useState<string>("");
+  const [editedSecondaryIds, setEditedSecondaryIds] = useState<string[]>([]);
+  const [editedNotes, setEditedNotes] = useState<string>("");
+  const [editedSourceName, setEditedSourceName] = useState<string>("");
+  const [editedSourceType, setEditedSourceType] = useState<string>("news");
+  const [editedSourceUrl, setEditedSourceUrl] = useState<string>("");
+  const [editedBibRef, setEditedBibRef] = useState<string>("");
+  const [editedPermStatus, setEditedPermStatus] = useState<string>("permission_pending");
+  const [strata, setStrata] = useState<TaxonomyOption[]>([]);
+  const [secondaryTags, setSecondaryTags] = useState<TaxonomyOption[]>([]);
+  const [domains, setDomains] = useState<TaxonomyOption[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [newUsername, setNewUsername] = useState("");
   const [newFullName, setNewFullName] = useState("");
@@ -67,29 +113,56 @@ export default function AdminPage() {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  async function loadDashboard() {
-    const [sum, q, u] = await Promise.all([
+  async function loadDashboard(filterOverride?: string) {
+    const activeFilter = filterOverride ?? queueFilter;
+    const queuePath = activeFilter === "all" ? "/admin/reviews/queue" : `/admin/reviews/queue?status_filter=${activeFilter}`;
+    const [sum, q, u, tax] = await Promise.all([
       apiFetch<Summary>("/analytics/summary"),
-      apiFetch<QueueRow[]>("/admin/reviews/queue?status_filter=submitted"),
+      apiFetch<QueueRow[]>(queuePath),
       apiFetch<UserRow[]>("/admin/users"),
+      apiFetch<{ domains: TaxonomyOption[]; grammatical_tags: TaxonomyOption[] }>("/taxonomies"),
     ]);
     setSummary(sum);
     setQueue(q);
     setUsers(u);
+    setDomains(tax.domains);
+    setStrata(tax.grammatical_tags.filter((t) => t.is_primary_stratum));
+    setSecondaryTags(tax.grammatical_tags.filter((t) => !t.is_primary_stratum));
   }
 
   useEffect(() => {
     loadDashboard().catch((e) => setError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function decide(id: string, decision: string) {
+  async function decide(id: string, decision: string, withEdits = false) {
     setError(null);
     try {
       await apiFetch(`/admin/reviews/${id}`, {
         method: "POST",
-        body: JSON.stringify({ decision, reason: reason || null }),
+        body: JSON.stringify({
+          decision,
+          reason: reason || null,
+          ...(withEdits
+            ? {
+                edited_text: editedText,
+                edited_primary_structure_id: editedStratumId,
+                edited_domain_id: editedDomainId,
+                edited_secondary_tag_ids: editedSecondaryIds,
+                edited_notes: editedNotes,
+                edited_source_name: editedSourceName,
+                edited_source_type: editedSourceType,
+                edited_source_url: editedSourceUrl,
+                edited_bibliographic_ref: editedBibRef,
+                edited_permission_status: editedPermStatus,
+              }
+            : {}),
+        }),
       });
       setReason("");
+      setEditingId(null);
+      setEditedText("");
+      setEditedStratumId("");
       await loadDashboard();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review failed");
@@ -275,6 +348,29 @@ export default function AdminPage() {
             </section>
 
             <CollectorProgressPanel rows={summary.collector_progress} />
+
+            {summary.admin_progress && summary.admin_progress.length > 0 && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900">Admin Contribution &amp; Review Activity</h2>
+                  <p className="text-xs text-slate-500">Sentences collected, approved, and total reviews completed by Admin.</p>
+                </div>
+                <div className="h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={summary.admin_progress}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="admin_name" tick={{ fill: "#475569", fontSize: 12 }} />
+                      <YAxis allowDecimals={false} tick={{ fill: "#475569", fontSize: 12 }} />
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
+                      <Bar dataKey="total_submitted" name="Submitted" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="total_approved" name="Approved" fill="#059669" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="total_reviews_done" name="Reviews Done" fill="#d97706" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
           </>
         )}
 
@@ -286,11 +382,28 @@ export default function AdminPage() {
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">Review Queue (Submitted)</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold text-slate-900 mr-2">Review &amp; Edit Queue</h2>
+              {(["submitted", "revision_requested", "approved", "rejected", "all"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => {
+                    setQueueFilter(f);
+                    loadDashboard(f).catch((e) => setError(e.message));
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize ${
+                    queueFilter === f ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.replace("_", " ")}
+                </button>
+              ))}
+            </div>
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Review reason (required for reject / revision)"
+              placeholder="Reason (required for edit / reject / revision)"
               className="w-full sm:w-80 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none"
             />
           </div>
@@ -299,32 +412,162 @@ export default function AdminPage() {
             {queue.map((item) => (
               <div
                 key={item.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
+                className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3"
               >
-                <div className="space-y-1">
-                  <p className="text-base font-medium text-slate-900">{item.sentence_text}</p>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                    <span>{item.word_count} words ({item.length_category})</span>
-                    <span>·</span>
-                    <span>{item.source.source_name} ({item.source.permission_status})</span>
-                    <StatusBadge status={item.status} />
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-base font-medium text-slate-900">{item.sentence_text}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <span className="font-semibold text-indigo-700">
+                        Submitted by: {item.submitted_by || "Unknown"}
+                        {item.submitted_by_username ? ` (@${item.submitted_by_username})` : ""}
+                      </span>
+                      <span>·</span>
+                      <span>Type: {item.primary_structure_name || "—"}</span>
+                      <span>·</span>
+                      <span>{item.word_count} words ({item.length_category})</span>
+                      <span>·</span>
+                      <span>{item.source.source_name} ({item.source.permission_status})</span>
+                      <StatusBadge status={item.status} />
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingId === item.id) {
+                          setEditingId(null);
+                        } else {
+                          setEditingId(item.id);
+                          setEditedText(item.sentence_text);
+                          setEditedStratumId(item.primary_structure_id);
+                          setEditedDomainId(item.domain_id);
+                          setEditedSecondaryIds(item.secondary_tag_ids || []);
+                          setEditedNotes(item.notes || "");
+                          setEditedSourceName(item.source.source_name || "");
+                          setEditedSourceType(item.source.source_type || "news");
+                          setEditedSourceUrl(item.source.source_url || "");
+                          setEditedBibRef(item.source.bibliographic_ref || "");
+                          setEditedPermStatus(item.source.permission_status || "unknown");
+                        }
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      {editingId === item.id ? "Cancel Edit" : "Edit"}
+                    </button>
+                    <button onClick={() => decide(item.id, "approve")} className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                      Approve
+                    </button>
+                    <button onClick={() => decide(item.id, "request_revision")} className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">
+                      Revision
+                    </button>
+                    <button onClick={() => decide(item.id, "reject")} className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">
+                      Reject
+                    </button>
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-2">
-                  <button onClick={() => decide(item.id, "approve")} className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
-                    Approve
-                  </button>
-                  <button onClick={() => decide(item.id, "request_revision")} className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">
-                    Revision
-                  </button>
-                  <button onClick={() => decide(item.id, "reject")} className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">
-                    Reject
-                  </button>
-                </div>
+
+                {editingId === item.id && (
+                  <div className="border-t border-slate-200 pt-3 space-y-3">
+                    <textarea
+                      rows={2}
+                      value={editedText}
+                      onChange={(e) => setEditedText(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 p-2.5 text-sm text-slate-900"
+                    />
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Domain</label>
+                        <select value={editedDomainId} onChange={(e) => setEditedDomainId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                          {domains.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Sentence Type (Primary Stratum)</label>
+                        <select value={editedStratumId} onChange={(e) => setEditedStratumId(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                          {strata.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Source Rights Status</label>
+                        <select value={editedPermStatus} onChange={(e) => setEditedPermStatus(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                          <option value="verified_permission">Verified Permission</option>
+                          <option value="verified_open_license">Verified Open License</option>
+                          <option value="public_domain_verified">Public Domain Verified</option>
+                          <option value="permission_pending">Permission Pending</option>
+                          <option value="restricted">Restricted</option>
+                          <option value="unknown">Unknown</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Source Name</label>
+                        <input value={editedSourceName} onChange={(e) => setEditedSourceName(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Source Type</label>
+                        <select value={editedSourceType} onChange={(e) => setEditedSourceType(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                          <option value="news">News / Editorial</option>
+                          <option value="book">Book / Textbook</option>
+                          <option value="blog">Blog / Social Media</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Source URL</label>
+                        <input value={editedSourceUrl} onChange={(e) => setEditedSourceUrl(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Bibliographic Ref</label>
+                        <input value={editedBibRef} onChange={(e) => setEditedBibRef(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <span className="text-xs font-medium text-slate-600">Secondary Tags:</span>
+                      {secondaryTags.map((tag) => (
+                        <label key={tag.id} className="inline-flex items-center gap-1 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={editedSecondaryIds.includes(tag.id)}
+                            onChange={(e) =>
+                              setEditedSecondaryIds(
+                                e.target.checked ? [...editedSecondaryIds, tag.id] : editedSecondaryIds.filter((id) => id !== tag.id)
+                              )
+                            }
+                          />
+                          {tag.name}
+                        </label>
+                      ))}
+                      <input
+                        value={editedNotes}
+                        onChange={(e) => setEditedNotes(e.target.value)}
+                        placeholder="Notes"
+                        className="flex-1 min-w-48 rounded-lg border border-slate-300 px-3 py-1 text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => decide(item.id, "approve", true)}
+                        className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        Save Edits &amp; Approve (Reason Required)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => decide(item.id, "under_review", true)}
+                        className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Save Edits (Keep Under Review)
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
             {queue.length === 0 && (
-              <p className="py-4 text-center text-sm text-slate-500">No pending submissions in queue.</p>
+              <p className="py-4 text-center text-sm text-slate-500">No sentences in this queue filter.</p>
             )}
           </div>
         </section>

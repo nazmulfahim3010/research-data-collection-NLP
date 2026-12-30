@@ -16,6 +16,7 @@ from app.models.core import (
     Review,
     Sentence,
     SentenceRevision,
+    SentenceTag,
     Source,
     User,
 )
@@ -31,6 +32,15 @@ class ReviewDecisionIn(BaseModel):
     decision: str  # approve | reject | request_revision | archive | under_review
     reason: str | None = None
     edited_text: str | None = None
+    edited_primary_structure_id: str | None = None
+    edited_domain_id: str | None = None
+    edited_secondary_tag_ids: list[str] | None = None
+    edited_notes: str | None = None
+    edited_source_name: str | None = None
+    edited_source_type: str | None = None
+    edited_source_url: str | None = None
+    edited_bibliographic_ref: str | None = None
+    edited_permission_status: str | None = None
 
 
 class DuplicateResolveIn(BaseModel):
@@ -62,6 +72,7 @@ def get_review_queue(
     results = []
     for s in q.order_by(Sentence.created_at.desc()).all():
         dups = db.query(DuplicateCandidate).filter(DuplicateCandidate.sentence_id == s.id).all()
+        sec_ids = [st.tag_id for st in db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).all()]
         results.append(
             {
                 "id": s.id,
@@ -71,12 +82,20 @@ def get_review_queue(
                 "length_category": s.length_category,
                 "status": s.status,
                 "domain_id": s.domain_id,
+                "domain_name": s.domain.name if s.domain else None,
                 "primary_structure_id": s.primary_structure_id,
+                "primary_structure_name": s.primary_structure.name if s.primary_structure else None,
+                "secondary_tag_ids": sec_ids,
+                "notes": s.notes,
                 "collector_id": s.collector_id,
+                "submitted_by": s.collector.user.full_name if s.collector and s.collector.user else "Unknown",
+                "submitted_by_username": s.collector.user.username if s.collector and s.collector.user else None,
                 "source": {
                     "id": s.source.id,
                     "source_name": s.source.source_name,
                     "source_type": s.source.source_type,
+                    "source_url": s.source.source_url,
+                    "bibliographic_ref": s.source.bibliographic_ref,
                     "permission_status": s.source.permission_status,
                 },
                 "duplicate_candidates": [
@@ -117,7 +136,11 @@ def review_sentence(
     if body.decision in {"reject", "request_revision"} and not (body.reason and body.reason.strip()):
         raise HTTPException(status_code=422, detail="A documented reason is required for reject or request_revision")
 
-    prev = {"status": s.status, "sentence_text": s.sentence_text}
+    prev = {
+        "status": s.status,
+        "sentence_text": s.sentence_text,
+        "primary_structure_id": s.primary_structure_id,
+    }
     if body.edited_text is not None and body.edited_text != s.sentence_text:
         if not (body.reason and body.reason.strip()):
             raise HTTPException(status_code=422, detail="A reason is required when editing a sentence during review")
@@ -138,6 +161,42 @@ def review_sentence(
         s.word_count = wc
         s.length_category = classify_length(wc)
 
+    if body.edited_primary_structure_id is not None and body.edited_primary_structure_id != s.primary_structure_id:
+        if not (body.reason and body.reason.strip()):
+            raise HTTPException(status_code=422, detail="A reason is required when changing sentence type during review")
+        if not db.query(GrammaticalTag).filter(GrammaticalTag.id == body.edited_primary_structure_id).first():
+            raise HTTPException(status_code=400, detail="Invalid edited_primary_structure_id")
+        s.primary_structure_id = body.edited_primary_structure_id
+
+    if body.edited_domain_id is not None and body.edited_domain_id != s.domain_id:
+        if not (body.reason and body.reason.strip()):
+            raise HTTPException(status_code=422, detail="A reason is required when changing domain during review")
+        if not db.query(Domain).filter(Domain.id == body.edited_domain_id).first():
+            raise HTTPException(status_code=400, detail="Invalid edited_domain_id")
+        s.domain_id = body.edited_domain_id
+
+    if body.edited_secondary_tag_ids is not None:
+        db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).delete()
+        for tid in set(body.edited_secondary_tag_ids):
+            db.add(SentenceTag(sentence_id=s.id, tag_id=tid))
+
+    if body.edited_notes is not None:
+        s.notes = body.edited_notes
+
+    if s.source:
+        if body.edited_source_name is not None and body.edited_source_name.strip():
+            s.source.source_name = body.edited_source_name.strip()
+        if body.edited_source_type is not None and body.edited_source_type.strip():
+            s.source.source_type = body.edited_source_type.strip()
+        if body.edited_source_url is not None:
+            s.source.source_url = body.edited_source_url.strip() or None
+        if body.edited_bibliographic_ref is not None:
+            s.source.bibliographic_ref = body.edited_bibliographic_ref.strip() or None
+        if body.edited_permission_status is not None:
+            if body.edited_permission_status not in ALLOWED_PERMISSION_STATUSES:
+                raise HTTPException(status_code=400, detail="Invalid edited_permission_status")
+            s.source.permission_status = body.edited_permission_status
+
     s.status = decision_to_status[body.decision]
     review = Review(sentence_id=s.id, reviewer_id=admin.id, decision=body.decision, review_reason=body.reason)
     db.add(review)
@@ -148,7 +207,11 @@ def review_sentence(
         entity_type="sentence",
         entity_id=s.id,
         previous_values=prev,
-        new_values={"status": s.status, "sentence_text": s.sentence_text},
+        new_values={
+            "status": s.status,
+            "sentence_text": s.sentence_text,
+            "primary_structure_id": s.primary_structure_id,
+        },
         reason=body.reason,
     )
     db.commit()
@@ -274,7 +337,6 @@ def get_analytics_summary(
     for col, usr in (
         db.query(Collector, User)
         .join(User, Collector.user_id == User.id)
-        .filter(User.role == "collector")
         .order_by(User.full_name)
         .all()
     ):
@@ -303,6 +365,25 @@ def get_analytics_summary(
             }
         )
 
+    admin_progress = []
+    if user.role == "admin":
+        for usr in db.query(User).filter(User.role == "admin").order_by(User.full_name).all():
+            col = db.query(Collector).filter(Collector.user_id == usr.id).first()
+            adm_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all() if col else []
+            reviews_done = db.query(Review).filter(Review.reviewer_id == usr.id).count()
+            last_dt = max((s.updated_at or s.created_at for s in adm_sents), default=None)
+            admin_progress.append(
+                {
+                    "admin_id": usr.id,
+                    "admin_name": usr.full_name,
+                    "total_submitted": sum(1 for s in adm_sents if s.status != "draft"),
+                    "total_approved": sum(1 for s in adm_sents if s.status == "approved"),
+                    "total_reviews_done": reviews_done,
+                    "active_days": len({s.collection_date for s in adm_sents if s.collection_date is not None}),
+                    "last_activity_at": last_dt.isoformat() if last_dt else None,
+                }
+            )
+
     return {
         "total_target": total_cfg.value_json["target"] if total_cfg else 1000,
         "total_submitted": sum(v for k, v in status_counts.items() if k != "draft"),
@@ -316,4 +397,5 @@ def get_analytics_summary(
         "strata_distribution_approved": strata_counts,
         "pending_duplicate_warnings": dup_warnings,
         "collector_progress": collector_progress,
+        "admin_progress": admin_progress,
     }

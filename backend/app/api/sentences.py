@@ -13,6 +13,7 @@ from app.models.core import (
     DuplicateCandidate,
     GrammaticalTag,
     QuotaConfig,
+    Review,
     Sentence,
     SentenceTag,
     Source,
@@ -79,6 +80,7 @@ def _get_collector(db: Session, user: User) -> Collector:
 
 def _serialize_sentence(s: Sentence, db: Session, warnings: list[str] | None = None, fuzzy: list | None = None) -> dict:
     tag_ids = [st.tag_id for st in db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).all()]
+    latest_rev = db.query(Review).filter(Review.sentence_id == s.id).order_by(Review.created_at.desc()).first()
     return {
         "id": s.id,
         "sentence_text": s.sentence_text,
@@ -100,6 +102,7 @@ def _serialize_sentence(s: Sentence, db: Session, warnings: list[str] | None = N
         },
         "collector_id": s.collector_id,
         "status": s.status,
+        "latest_review_reason": latest_rev.review_reason if latest_rev else None,
         "notes": s.notes,
         "collection_date": s.collection_date.isoformat() if s.collection_date else None,
         "created_at": s.created_at.isoformat(),
