@@ -63,10 +63,11 @@ def test_collector_progress_visible_to_admin_and_collectors(client: TestClient, 
         json=_payload("মেয়েটি প্রতিদিন সকালে বাগানে সুন্দর ফুল তুলে আনে।", domain_id, tag_id),
     )
 
-    # Both admin and collector c2 can see collector progress comparison
+    # Both admin and collector c2 can see collector + admin progress comparison
     for headers in (admin_h, c2_h):
         summary = client.get("/api/v1/analytics/summary", headers=headers).json()
         prog = {p["collector_name"]: p for p in summary["collector_progress"]}
+        assert "admin" in prog
         assert prog["c1"]["total_approved"] == 1
         assert prog["c1"]["active_days"] == 1
         assert prog["c1"]["last_activity_at"] is not None

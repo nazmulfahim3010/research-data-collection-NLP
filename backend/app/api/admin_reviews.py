@@ -334,13 +334,15 @@ def get_analytics_summary(
     total_cfg = db.query(QuotaConfig).filter(QuotaConfig.key == "total_target").first()
 
     collector_progress = []
-    for col, usr in (
-        db.query(Collector, User)
-        .join(User, Collector.user_id == User.id)
+    for usr, col in (
+        db.query(User, Collector)
+        .outerjoin(Collector, Collector.user_id == User.id)
+        .filter(User.role.in_(["collector", "admin"]), User.is_active.is_(True))
         .order_by(User.full_name)
         .all()
     ):
-        col_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all()
+        col_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all() if col else []
+        assigned_target = col.assigned_target if col else 0
         c_approved = sum(1 for s in col_sents if s.status == "approved")
         c_submitted = sum(1 for s in col_sents if s.status != "draft")
         c_pending = sum(1 for s in col_sents if s.status in {"submitted", "under_review"})
@@ -348,12 +350,12 @@ def get_analytics_summary(
         c_drafts = sum(1 for s in col_sents if s.status == "draft")
         active_days = len({s.collection_date for s in col_sents if s.collection_date is not None})
         last_dt = max((s.updated_at or s.created_at for s in col_sents), default=None)
-        pct = round((c_approved / col.assigned_target) * 100, 1) if col.assigned_target > 0 else 0.0
+        pct = round((c_approved / assigned_target) * 100, 1) if assigned_target > 0 else 0.0
         collector_progress.append(
             {
-                "collector_id": col.id,
+                "collector_id": col.id if col else f"user-{usr.id}",
                 "collector_name": usr.full_name,
-                "assigned_target": col.assigned_target,
+                "assigned_target": assigned_target,
                 "total_submitted": c_submitted,
                 "total_approved": c_approved,
                 "total_pending": c_pending,
