@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.database.session import get_db
 from app.models.core import (
@@ -69,10 +69,29 @@ def get_review_queue(
     if rights_pending:
         q = q.join(Source).filter(Source.permission_status.in_(list(UNVERIFIED_RIGHTS_STATUSES)))
 
+    sentences = (
+        q.options(
+            joinedload(Sentence.domain),
+            joinedload(Sentence.primary_structure),
+            joinedload(Sentence.source),
+            joinedload(Sentence.collector).joinedload(Collector.user),
+        )
+        .order_by(Sentence.created_at.desc())
+        .all()
+    )
+    sent_ids = [s.id for s in sentences]
+    dups_by_sent: dict[str, list[DuplicateCandidate]] = {}
+    tags_by_sent: dict[str, list[str]] = {}
+    if sent_ids:
+        for d in db.query(DuplicateCandidate).filter(DuplicateCandidate.sentence_id.in_(sent_ids)).all():
+            dups_by_sent.setdefault(d.sentence_id, []).append(d)
+        for st in db.query(SentenceTag).filter(SentenceTag.sentence_id.in_(sent_ids)).all():
+            tags_by_sent.setdefault(st.sentence_id, []).append(st.tag_id)
+
     results = []
-    for s in q.order_by(Sentence.created_at.desc()).all():
-        dups = db.query(DuplicateCandidate).filter(DuplicateCandidate.sentence_id == s.id).all()
-        sec_ids = [st.tag_id for st in db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).all()]
+    for s in sentences:
+        dups = dups_by_sent.get(s.id, [])
+        sec_ids = tags_by_sent.get(s.id, [])
         results.append(
             {
                 "id": s.id,
@@ -317,11 +336,28 @@ def get_analytics_summary(
         .group_by(Sentence.length_category)
         .all()
     )
-    domain_counts = []
-    for d in db.query(Domain).order_by(Domain.name).all():
-        app_cnt = db.query(Sentence).filter(Sentence.domain_id == d.id, Sentence.status == "approved").count()
-        sub_cnt = db.query(Sentence).filter(Sentence.domain_id == d.id, Sentence.status != "draft").count()
-        domain_counts.append({"domain": d.name, "target": d.target_count, "approved": app_cnt, "submitted": sub_cnt})
+    domain_agg = (
+        db.query(Sentence.domain_id, Sentence.status, func.count(Sentence.id))
+        .group_by(Sentence.domain_id, Sentence.status)
+        .all()
+    )
+    domain_app: dict[str, int] = {}
+    domain_sub: dict[str, int] = {}
+    for did, st, cnt in domain_agg:
+        if st == "approved":
+            domain_app[did] = domain_app.get(did, 0) + cnt
+        if st != "draft":
+            domain_sub[did] = domain_sub.get(did, 0) + cnt
+
+    domain_counts = [
+        {
+            "domain": d.name,
+            "target": d.target_count,
+            "approved": domain_app.get(d.id, 0),
+            "submitted": domain_sub.get(d.id, 0),
+        }
+        for d in db.query(Domain).order_by(Domain.name).all()
+    ]
     strata_counts = [
         {"stratum": t.name, "target": t.target_count, "approved": cnt}
         for t, cnt in db.query(GrammaticalTag, func.count(Sentence.id))
@@ -333,6 +369,17 @@ def get_analytics_summary(
     dup_warnings = db.query(DuplicateCandidate).filter(DuplicateCandidate.review_status == "pending").count()
     total_cfg = db.query(QuotaConfig).filter(QuotaConfig.key == "total_target").first()
 
+    # Fetch lightweight sentence metrics once instead of querying per contributor/admin
+    sents_by_col: dict[str, list[tuple]] = {}
+    for row in db.query(
+        Sentence.collector_id,
+        Sentence.status,
+        Sentence.collection_date,
+        Sentence.updated_at,
+        Sentence.created_at,
+    ).all():
+        sents_by_col.setdefault(row[0], []).append(row)
+
     collector_progress = []
     for usr, col in (
         db.query(User, Collector)
@@ -341,15 +388,15 @@ def get_analytics_summary(
         .order_by(User.full_name)
         .all()
     ):
-        col_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all() if col else []
+        col_sents = sents_by_col.get(col.id, []) if col else []
         assigned_target = col.assigned_target if col else 0
-        c_approved = sum(1 for s in col_sents if s.status == "approved")
-        c_submitted = sum(1 for s in col_sents if s.status != "draft")
-        c_pending = sum(1 for s in col_sents if s.status in {"submitted", "under_review"})
-        c_revision = sum(1 for s in col_sents if s.status == "revision_requested")
-        c_drafts = sum(1 for s in col_sents if s.status == "draft")
-        active_days = len({s.collection_date for s in col_sents if s.collection_date is not None})
-        last_dt = max((s.updated_at or s.created_at for s in col_sents), default=None)
+        c_approved = sum(1 for _, st, _, _, _ in col_sents if st == "approved")
+        c_submitted = sum(1 for _, st, _, _, _ in col_sents if st != "draft")
+        c_pending = sum(1 for _, st, _, _, _ in col_sents if st in {"submitted", "under_review"})
+        c_revision = sum(1 for _, st, _, _, _ in col_sents if st == "revision_requested")
+        c_drafts = sum(1 for _, st, _, _, _ in col_sents if st == "draft")
+        active_days = len({cd for _, _, cd, _, _ in col_sents if cd is not None})
+        last_dt = max((upd or crt for _, _, _, upd, crt in col_sents), default=None)
         pct = round((c_approved / assigned_target) * 100, 1) if assigned_target > 0 else 0.0
         collector_progress.append(
             {
@@ -369,19 +416,26 @@ def get_analytics_summary(
 
     admin_progress = []
     if user.role == "admin":
-        for usr in db.query(User).filter(User.role == "admin").order_by(User.full_name).all():
-            col = db.query(Collector).filter(Collector.user_id == usr.id).first()
-            adm_sents = db.query(Sentence).filter(Sentence.collector_id == col.id).all() if col else []
-            reviews_done = db.query(Review).filter(Review.reviewer_id == usr.id).count()
-            last_dt = max((s.updated_at or s.created_at for s in adm_sents), default=None)
+        reviews_by_user = dict(
+            db.query(Review.reviewer_id, func.count(Review.id)).group_by(Review.reviewer_id).all()
+        )
+        for usr, col in (
+            db.query(User, Collector)
+            .outerjoin(Collector, Collector.user_id == User.id)
+            .filter(User.role == "admin")
+            .order_by(User.full_name)
+            .all()
+        ):
+            adm_sents = sents_by_col.get(col.id, []) if col else []
+            last_dt = max((upd or crt for _, _, _, upd, crt in adm_sents), default=None)
             admin_progress.append(
                 {
                     "admin_id": usr.id,
                     "admin_name": usr.full_name,
-                    "total_submitted": sum(1 for s in adm_sents if s.status != "draft"),
-                    "total_approved": sum(1 for s in adm_sents if s.status == "approved"),
-                    "total_reviews_done": reviews_done,
-                    "active_days": len({s.collection_date for s in adm_sents if s.collection_date is not None}),
+                    "total_submitted": sum(1 for _, st, _, _, _ in adm_sents if st != "draft"),
+                    "total_approved": sum(1 for _, st, _, _, _ in adm_sents if st == "approved"),
+                    "total_reviews_done": reviews_by_user.get(usr.id, 0),
+                    "active_days": len({cd for _, _, cd, _, _ in adm_sents if cd is not None}),
                     "last_activity_at": last_dt.isoformat() if last_dt else None,
                 }
             )

@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
 from app.database.session import get_db
@@ -78,9 +78,19 @@ def _get_collector(db: Session, user: User) -> Collector:
     return collector
 
 
-def _serialize_sentence(s: Sentence, db: Session, warnings: list[str] | None = None, fuzzy: list | None = None) -> dict:
-    tag_ids = [st.tag_id for st in db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).all()]
-    latest_rev = db.query(Review).filter(Review.sentence_id == s.id).order_by(Review.created_at.desc()).first()
+def _serialize_sentence(
+    s: Sentence,
+    db: Session,
+    warnings: list[str] | None = None,
+    fuzzy: list | None = None,
+    tag_ids: list[str] | None = None,
+    latest_review_reason: str | None = None,
+    preloaded: bool = False,
+) -> dict:
+    if not preloaded:
+        tag_ids = [st.tag_id for st in db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).all()]
+        latest_rev = db.query(Review).filter(Review.sentence_id == s.id).order_by(Review.created_at.desc()).first()
+        latest_review_reason = latest_rev.review_reason if latest_rev else None
     return {
         "id": s.id,
         "sentence_text": s.sentence_text,
@@ -90,7 +100,7 @@ def _serialize_sentence(s: Sentence, db: Session, warnings: list[str] | None = N
         "length_category": s.length_category,
         "domain_id": s.domain_id,
         "primary_structure_id": s.primary_structure_id,
-        "secondary_tag_ids": tag_ids,
+        "secondary_tag_ids": tag_ids or [],
         "source_id": s.source_id,
         "source": {
             "source_name": s.source.source_name,
@@ -102,7 +112,7 @@ def _serialize_sentence(s: Sentence, db: Session, warnings: list[str] | None = N
         },
         "collector_id": s.collector_id,
         "status": s.status,
-        "latest_review_reason": latest_rev.review_reason if latest_rev else None,
+        "latest_review_reason": latest_review_reason,
         "notes": s.notes,
         "collection_date": s.collection_date.isoformat() if s.collection_date else None,
         "created_at": s.created_at.isoformat(),
@@ -301,7 +311,26 @@ def list_sentences(
         raise HTTPException(status_code=403, detail="Not permitted")
     if status_filter:
         q = q.filter(Sentence.status == status_filter)
-    return [_serialize_sentence(s, db) for s in q.order_by(Sentence.created_at.desc()).all()]
+    sentences = q.options(joinedload(Sentence.source)).order_by(Sentence.created_at.desc()).all()
+    sent_ids = [s.id for s in sentences]
+    tags_by_sent: dict[str, list[str]] = {}
+    reason_by_sent: dict[str, str | None] = {}
+    if sent_ids:
+        for st in db.query(SentenceTag).filter(SentenceTag.sentence_id.in_(sent_ids)).all():
+            tags_by_sent.setdefault(st.sentence_id, []).append(st.tag_id)
+        for rev in db.query(Review).filter(Review.sentence_id.in_(sent_ids)).order_by(Review.created_at.desc()).all():
+            if rev.sentence_id not in reason_by_sent:
+                reason_by_sent[rev.sentence_id] = rev.review_reason
+    return [
+        _serialize_sentence(
+            s,
+            db,
+            tag_ids=tags_by_sent.get(s.id, []),
+            latest_review_reason=reason_by_sent.get(s.id),
+            preloaded=True,
+        )
+        for s in sentences
+    ]
 
 
 @router.patch("/{sentence_id}")
