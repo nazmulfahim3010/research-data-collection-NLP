@@ -351,6 +351,8 @@ export default function CollectorPage() {
           </div>
         </section>
 
+        <CollectorProgressPanel rows={teamProgress} domainRows={domainProgress} strataRows={strataProgress} hideApprovedTarget totalTarget={totalTarget} />
+
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between text-slate-900">
             <div className="flex items-center gap-2">
@@ -476,8 +478,6 @@ export default function CollectorPage() {
             />
           )}
         </section>
-
-        <CollectorProgressPanel rows={teamProgress} domainRows={domainProgress} strataRows={strataProgress} hideApprovedTarget totalTarget={totalTarget} />
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="text-lg font-semibold text-slate-900 mb-1">My Submissions (Accepted, Revision &amp; Rejected)</h2>
