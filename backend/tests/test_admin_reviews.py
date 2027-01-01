@@ -358,3 +358,19 @@ def test_public_stats_returns_only_non_private_aggregates(client: TestClient, db
     raw = str(data)
     assert "c1@bdtms.org" not in raw
     assert "শিক্ষকরা" not in raw
+
+
+def test_list_sentences_returns_only_own_submissions_for_admin_too(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    # Collector submits a sentence
+    client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    )
+
+    # Admin should NOT see collector's sentence in GET /api/v1/sentences (My Submissions)
+    assert client.get("/api/v1/sentences", headers=admin_h).json() == []

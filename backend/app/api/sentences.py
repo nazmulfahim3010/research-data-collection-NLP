@@ -304,12 +304,17 @@ def list_sentences(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
+    if user.role not in {"collector", "admin"}:
+        raise HTTPException(status_code=403, detail="Not permitted")
     q = db.query(Sentence)
     if user.role == "collector":
         collector = _get_collector(db, user)
         q = q.filter(Sentence.collector_id == collector.id)
-    elif user.role != "admin":
-        raise HTTPException(status_code=403, detail="Not permitted")
+    else:
+        collector = db.query(Collector).filter(Collector.user_id == user.id).first()
+        if not collector:
+            return []
+        q = q.filter(Sentence.collector_id == collector.id)
     if status_filter:
         q = q.filter(Sentence.status == status_filter)
     sentences = q.options(joinedload(Sentence.source)).order_by(Sentence.created_at.desc()).all()
