@@ -127,6 +127,12 @@ export default function AdminPage() {
   const [reason, setReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [qSearch, setQSearch] = useState("");
+  const [qContributor, setQContributor] = useState("all");
+  const [qDomain, setQDomain] = useState("all");
+  const [qStratum, setQStratum] = useState("all");
+  const [qLength, setQLength] = useState("all");
+  const [qRights, setQRights] = useState("all");
   const [isOwner, setIsOwner] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -460,55 +466,169 @@ export default function AdminPage() {
             />
           </div>
 
-          {queue.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={queue.length > 0 && selectedIds.length === queue.length}
-                    onChange={(e) =>
-                      setSelectedIds(e.target.checked ? queue.map((q) => q.id) : [])
-                    }
-                    className="h-4 w-4 rounded border-slate-300"
-                  />
-                  Select All ({queue.length})
-                </label>
-                {selectedIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedIds([])}
-                    className="text-slate-500 underline hover:text-slate-800"
-                  >
-                    Clear ({selectedIds.length})
-                  </button>
-                )}
-              </div>
-              {selectedIds.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={bulkBusy}
-                    onClick={() => bulkDecide("approve")}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    Approve Selected ({selectedIds.length})
-                  </button>
-                  <button
-                    type="button"
-                    disabled={bulkBusy}
-                    onClick={() => bulkDecide("reject")}
-                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                  >
-                    Reject Selected ({selectedIds.length})
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          {(() => {
+            const qText = qSearch.trim().toLowerCase();
+            const filteredQueue = queue.filter((item) => {
+              if (qContributor !== "all" && (item.submitted_by || "Unknown") !== qContributor) return false;
+              if (qDomain !== "all" && (item.domain_name || "") !== qDomain) return false;
+              if (qStratum !== "all" && (item.primary_structure_name || "") !== qStratum) return false;
+              if (qLength !== "all" && item.length_category !== qLength) return false;
+              if (qRights !== "all" && item.source.permission_status !== qRights) return false;
+              if (!qText) return true;
+              return (
+                item.sentence_text.toLowerCase().includes(qText) ||
+                (item.submitted_by || "").toLowerCase().includes(qText) ||
+                (item.submitted_by_username || "").toLowerCase().includes(qText) ||
+                item.source.source_name.toLowerCase().includes(qText) ||
+                (item.primary_structure_name || "").toLowerCase().includes(qText)
+              );
+            });
+            const hasActiveFilter =
+              qSearch.trim() !== "" ||
+              qContributor !== "all" ||
+              qDomain !== "all" ||
+              qStratum !== "all" ||
+              qLength !== "all" ||
+              qRights !== "all";
 
-          <div className="space-y-3">
-            {queue.map((item) => (
+            return (
+              <>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                  <input
+                    type="text"
+                    value={qSearch}
+                    onChange={(e) => setQSearch(e.target.value)}
+                    placeholder="Search sentence, source, contributor..."
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 lg:col-span-2"
+                  />
+                  <select
+                    aria-label="Filter queue by contributor"
+                    value={qContributor}
+                    onChange={(e) => setQContributor(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                  >
+                    <option value="all">All Contributors</option>
+                    {Array.from(new Set(queue.map((i) => i.submitted_by || "Unknown"))).map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter queue by sentence type"
+                    value={qStratum}
+                    onChange={(e) => setQStratum(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                  >
+                    <option value="all">All Sentence Types</option>
+                    {Array.from(new Set(queue.map((i) => i.primary_structure_name).filter(Boolean))).map((st) => (
+                      <option key={st as string} value={st as string}>{st}</option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter queue by domain"
+                    value={qDomain}
+                    onChange={(e) => setQDomain(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                  >
+                    <option value="all">All Domains</option>
+                    {Array.from(new Set(queue.map((i) => i.domain_name).filter(Boolean))).map((d) => (
+                      <option key={d as string} value={d as string}>{d}</option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Filter queue by length"
+                      value={qLength}
+                      onChange={(e) => setQLength(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                    >
+                      <option value="all">All Lengths</option>
+                      <option value="short">Short</option>
+                      <option value="medium">Medium</option>
+                      <option value="long">Long</option>
+                    </select>
+                    <select
+                      aria-label="Filter queue by source rights"
+                      value={qRights}
+                      onChange={(e) => setQRights(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                    >
+                      <option value="all">All Rights</option>
+                      {Array.from(new Set(queue.map((i) => i.source.permission_status))).map((perm) => (
+                        <option key={perm} value={perm}>{perm}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {hasActiveFilter && (
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>Showing {filteredQueue.length} of {queue.length} sentences</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQSearch("");
+                        setQContributor("all");
+                        setQDomain("all");
+                        setQStratum("all");
+                        setQLength("all");
+                        setQRights("all");
+                      }}
+                      className="font-semibold text-indigo-600 hover:underline"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                )}
+
+                {filteredQueue.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filteredQueue.length > 0 && filteredQueue.every((q) => selectedIds.includes(q.id))}
+                          onChange={(e) =>
+                            setSelectedIds(e.target.checked ? filteredQueue.map((q) => q.id) : [])
+                          }
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        Select All ({filteredQueue.length})
+                      </label>
+                      {selectedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIds([])}
+                          className="text-slate-500 underline hover:text-slate-800"
+                        >
+                          Clear ({selectedIds.length})
+                        </button>
+                      )}
+                    </div>
+                    {selectedIds.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={bulkBusy}
+                          onClick={() => bulkDecide("approve")}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          Approve Selected ({selectedIds.length})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bulkBusy}
+                          onClick={() => bulkDecide("reject")}
+                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          Reject Selected ({selectedIds.length})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  {filteredQueue.map((item) => (
               <div
                 key={item.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3"
@@ -678,10 +798,13 @@ export default function AdminPage() {
                 )}
               </div>
             ))}
-            {queue.length === 0 && (
-              <p className="py-4 text-center text-sm text-slate-500">No sentences in this queue filter.</p>
+            {filteredQueue.length === 0 && (
+              <p className="py-4 text-center text-sm text-slate-500">No sentences match this queue filter.</p>
             )}
           </div>
+              </>
+            );
+          })()}
         </section>
 
         {isOwner && (

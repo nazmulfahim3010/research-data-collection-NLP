@@ -249,6 +249,12 @@ describe("AdminPage Final Approved Dataset & Metadata", () => {
       expect(screen.getByText(/Select All \(2\)/i)).toBeTruthy();
     });
 
+    // Test contributor filter narrows Select All count
+    fireEvent.change(screen.getByLabelText("Filter queue by contributor"), { target: { value: "Saimon" } });
+    expect(screen.getByText(/Select All \(1\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByText("Reset Filters"));
+    expect(screen.getByText(/Select All \(2\)/i)).toBeTruthy();
+
     fireEvent.click(screen.getByLabelText(/Select All \(2\)/i));
     expect(screen.getByText(/Approve Selected \(2\)/i)).toBeTruthy();
     expect(screen.getByText(/Reject Selected \(2\)/i)).toBeTruthy();
