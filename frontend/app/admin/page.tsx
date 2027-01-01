@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bar,
   BarChart,
@@ -73,40 +74,6 @@ interface TaxonomyOption {
   is_primary_stratum?: boolean;
 }
 
-interface FinalDatasetRow {
-  id: string;
-  sentence_text: string;
-  normalized_text: string;
-  word_count: number;
-  length_category: string;
-  domain_name?: string | null;
-  primary_structure_name?: string | null;
-  secondary_tag_names?: string[];
-  notes?: string | null;
-  submitted_by: string;
-  submitted_by_username?: string | null;
-  submitted_by_role?: string | null;
-  collection_date?: string | null;
-  extraction_method?: string | null;
-  batch_id?: string | null;
-  sentence_index?: number | null;
-  created_at: string;
-  approved_by?: string | null;
-  approved_by_username?: string | null;
-  approved_at?: string | null;
-  approval_reason?: string | null;
-  source: {
-    source_name: string;
-    source_type: string;
-    source_url?: string | null;
-    bibliographic_ref?: string | null;
-    author?: string | null;
-    publisher?: string | null;
-    license_type?: string | null;
-    permission_status: string;
-  };
-}
-
 interface UserRow {
   id: string;
   username: string | null;
@@ -160,53 +127,17 @@ export default function AdminPage() {
   const [reason, setReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [finalDataset, setFinalDataset] = useState<FinalDatasetRow[]>([]);
-  const [finalSearch, setFinalSearch] = useState("");
-  const [finalContributorFilter, setFinalContributorFilter] = useState("all");
-  const [finalDomainFilter, setFinalDomainFilter] = useState("all");
+  const [isOwner, setIsOwner] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function loadDashboard(filterOverride?: string) {
     const activeFilter = filterOverride ?? queueFilter;
     const queuePath = activeFilter === "all" ? "/admin/reviews/queue" : `/admin/reviews/queue?status_filter=${activeFilter}`;
-    const [sum, q, u, tax, fin] = await Promise.all([
+    const [sum, q, u, tax] = await Promise.all([
       apiFetch<Summary>("/analytics/summary"),
       apiFetch<QueueRow[]>(queuePath),
       apiFetch<UserRow[]>("/admin/users"),
       apiFetch<{ domains: TaxonomyOption[]; grammatical_tags: TaxonomyOption[] }>("/taxonomies"),
-      apiFetch<FinalDatasetRow[]>("/admin/final-dataset").catch(async () => {
-        const approvedQueue = await apiFetch<QueueRow[]>("/admin/reviews/queue?status_filter=approved").catch(() => []);
-        return approvedQueue.map((item) => ({
-          id: item.id,
-          sentence_text: item.sentence_text,
-          normalized_text: item.sentence_text,
-          word_count: item.word_count,
-          length_category: item.length_category,
-          domain_name: item.domain_name,
-          primary_structure_name: item.primary_structure_name,
-          secondary_tag_names: [],
-          notes: item.notes,
-          submitted_by: item.submitted_by || "Unknown",
-          submitted_by_username: item.submitted_by_username,
-          submitted_by_role: null,
-          collection_date: null,
-          extraction_method: null,
-          batch_id: null,
-          sentence_index: null,
-          created_at: "",
-          approved_by: null,
-          approved_by_username: null,
-          approved_at: null,
-          approval_reason: null,
-          source: {
-            source_name: item.source.source_name,
-            source_type: item.source.source_type || "news",
-            source_url: item.source.source_url,
-            bibliographic_ref: item.source.bibliographic_ref,
-            permission_status: item.source.permission_status,
-          },
-        }));
-      }),
     ]);
     setSummary(sum);
     setQueue(q);
@@ -214,11 +145,18 @@ export default function AdminPage() {
     setDomains(tax.domains);
     setStrata(tax.grammatical_tags.filter((t) => t.is_primary_stratum));
     setSecondaryTags(tax.grammatical_tags.filter((t) => !t.is_primary_stratum));
-    setFinalDataset(fin);
     setSelectedIds([]);
   }
 
   useEffect(() => {
+    const raw = localStorage.getItem("bdtms_user");
+    if (raw) {
+      try {
+        setIsOwner((JSON.parse(raw)?.username || "").toLowerCase() === "nazmulfahim3010");
+      } catch {
+        setIsOwner(false);
+      }
+    }
     loadDashboard().catch((e) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -746,152 +684,22 @@ export default function AdminPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        {isOwner && (
+          <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-xs flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                Final Approved Dataset &amp; Metadata ({finalDataset.length})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Complete record of approved sentences, full linguistic &amp; source metadata, who added them, how they were collected, and approval history.
+              <h2 className="text-base font-semibold text-slate-900">Final Approved Dataset &amp; Metadata</h2>
+              <p className="text-xs text-slate-600">
+                Owner-only page (nazmulfahim3010): inspect all approved sentences, edit text/metadata, or delete records without requiring a reason.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={finalSearch}
-                onChange={(e) => setFinalSearch(e.target.value)}
-                placeholder="Search sentence, source, or contributor..."
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 min-w-[220px]"
-              />
-              <select
-                value={finalContributorFilter}
-                onChange={(e) => setFinalContributorFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              >
-                <option value="all">All Contributors</option>
-                {Array.from(new Set(finalDataset.map((r) => r.submitted_by))).map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-              <select
-                value={finalDomainFilter}
-                onChange={(e) => setFinalDomainFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-              >
-                <option value="all">All Domains</option>
-                {Array.from(new Set(finalDataset.map((r) => r.domain_name).filter(Boolean))).map((dom) => (
-                  <option key={dom as string} value={dom as string}>{dom}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {(() => {
-            const qText = finalSearch.trim().toLowerCase();
-            const filteredFinal = finalDataset.filter((row) => {
-              if (finalContributorFilter !== "all" && row.submitted_by !== finalContributorFilter) return false;
-              if (finalDomainFilter !== "all" && row.domain_name !== finalDomainFilter) return false;
-              if (!qText) return true;
-              return (
-                row.sentence_text.toLowerCase().includes(qText) ||
-                row.submitted_by.toLowerCase().includes(qText) ||
-                (row.submitted_by_username || "").toLowerCase().includes(qText) ||
-                row.source.source_name.toLowerCase().includes(qText) ||
-                (row.primary_structure_name || "").toLowerCase().includes(qText)
-              );
-            });
-
-            if (filteredFinal.length === 0) {
-              return (
-                <p className="text-sm text-slate-500">
-                  {finalDataset.length === 0
-                    ? "No approved sentences in the final dataset yet."
-                    : "No approved sentences match your current filter."}
-                </p>
-              );
-            }
-
-            return (
-              <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
-                {filteredFinal.map((row) => (
-                  <div key={row.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="text-base font-medium text-slate-900 flex-1">{row.sentence_text}</p>
-                      <StatusBadge status="approved" />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2 text-xs text-slate-700 md:grid-cols-2 lg:grid-cols-3">
-                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1">
-                        <p className="font-semibold text-indigo-700">
-                          Added by: {row.submitted_by}
-                          {row.submitted_by_username ? ` (@${row.submitted_by_username})` : ""}
-                          {row.submitted_by_role ? ` · ${row.submitted_by_role === "collector" ? "Contributer" : row.submitted_by_role}` : ""}
-                        </p>
-                        <p className="text-slate-600">
-                          Method: <span className="font-medium text-slate-800">{row.batch_id || row.extraction_method === "rule_based_paragraph" ? "Paragraph Batch" : "Single Entry"}</span>
-                          {row.collection_date ? ` · Collected: ${row.collection_date}` : ""}
-                        </p>
-                        <p className="text-slate-600">
-                          Approved by: <span className="font-medium text-emerald-700">{row.approved_by || "Admin"}</span>
-                          {row.approved_at ? ` · ${new Date(row.approved_at).toLocaleString()}` : ""}
-                        </p>
-                        {row.approval_reason && (
-                          <p className="text-slate-500">Review note: {row.approval_reason}</p>
-                        )}
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1">
-                        <p>
-                          <span className="font-semibold text-slate-800">Domain:</span> {row.domain_name || "—"}
-                        </p>
-                        <p>
-                          <span className="font-semibold text-slate-800">Primary Stratum:</span> {row.primary_structure_name || "—"}
-                        </p>
-                        <p>
-                          <span className="font-semibold text-slate-800">Length:</span> {row.word_count} words ({row.length_category})
-                        </p>
-                        {row.secondary_tag_names && row.secondary_tag_names.length > 0 && (
-                          <p>
-                            <span className="font-semibold text-slate-800">Secondary Tags:</span> {row.secondary_tag_names.join(", ")}
-                          </p>
-                        )}
-                        {row.notes && (
-                          <p className="text-slate-500">
-                            <span className="font-semibold text-slate-700">Notes:</span> {row.notes}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1">
-                        <p>
-                          <span className="font-semibold text-slate-800">Source:</span> {row.source.source_name} ({row.source.source_type})
-                        </p>
-                        <p>
-                          <span className="font-semibold text-slate-800">Rights:</span> {row.source.permission_status}
-                          {row.source.license_type ? ` · ${row.source.license_type}` : ""}
-                        </p>
-                        {row.source.source_url && (
-                          <p className="truncate">
-                            <span className="font-semibold text-slate-800">URL:</span>{" "}
-                            <a href={row.source.source_url} target="_blank" rel="noreferrer" className="text-indigo-600 underline">
-                              {row.source.source_url}
-                            </a>
-                          </p>
-                        )}
-                        {row.source.bibliographic_ref && (
-                          <p className="text-slate-600">
-                            <span className="font-semibold text-slate-800">Bib Ref:</span> {row.source.bibliographic_ref}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
-        </section>
+            <Link
+              href="/admin/final-dataset"
+              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Open Final Approved Dataset →
+            </Link>
+          </section>
+        )}
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
           <h2 className="text-lg font-semibold text-slate-900">User &amp; Account Management</h2>

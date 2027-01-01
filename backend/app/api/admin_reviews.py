@@ -7,8 +7,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database.session import get_db
 from app.models.core import (
+    Annotation,
+    Assignment,
     ChangeLog,
     Collector,
+    DatasetVersionSentence,
     Domain,
     DuplicateCandidate,
     GrammaticalTag,
@@ -138,9 +141,31 @@ def get_review_queue(
     return results
 
 
+def require_owner(user: User = Depends(require_role("admin"))) -> User:
+    if (user.username or "").lower() != "nazmulfahim3010":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Restricted: only nazmulfahim3010 can access Final Approved Dataset",
+        )
+    return user
+
+
+class FinalDatasetUpdateIn(BaseModel):
+    sentence_text: str | None = None
+    domain_id: str | None = None
+    primary_structure_id: str | None = None
+    secondary_tag_ids: list[str] | None = None
+    notes: str | None = None
+    source_name: str | None = None
+    source_type: str | None = None
+    source_url: str | None = None
+    bibliographic_ref: str | None = None
+    permission_status: str | None = None
+
+
 @router.get("/admin/final-dataset")
 def get_final_dataset(
-    _admin: User = Depends(require_role("admin")),
+    _owner: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ) -> list[dict]:
     """Return all approved sentences with full linguistic, source, contributor, and approval metadata."""
@@ -158,6 +183,7 @@ def get_final_dataset(
     )
     sent_ids = [s.id for s in sentences]
     sec_names_by_sent: dict[str, list[str]] = {}
+    sec_ids_by_sent: dict[str, list[str]] = {}
     approval_by_sent: dict[str, dict] = {}
     if sent_ids:
         for st, tag in (
@@ -167,6 +193,7 @@ def get_final_dataset(
             .all()
         ):
             sec_names_by_sent.setdefault(st.sentence_id, []).append(tag.name)
+            sec_ids_by_sent.setdefault(st.sentence_id, []).append(tag.id)
 
         for rev, reviewer in (
             db.query(Review, User)
@@ -194,8 +221,11 @@ def get_final_dataset(
                 "normalized_text": s.normalized_text,
                 "word_count": s.word_count,
                 "length_category": s.length_category,
+                "domain_id": s.domain_id,
                 "domain_name": s.domain.name if s.domain else None,
+                "primary_structure_id": s.primary_structure_id,
                 "primary_structure_name": s.primary_structure.name if s.primary_structure else None,
+                "secondary_tag_ids": sec_ids_by_sent.get(s.id, []),
                 "secondary_tag_names": sec_names_by_sent.get(s.id, []),
                 "notes": s.notes,
                 "submitted_by": contrib_user.full_name if contrib_user else "Unknown",
@@ -223,6 +253,129 @@ def get_final_dataset(
             }
         )
     return results
+
+
+@router.patch("/admin/final-dataset/{sentence_id}")
+def update_final_dataset_sentence(
+    sentence_id: str,
+    body: FinalDatasetUpdateIn,
+    owner: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Allow nazmulfahim3010 to edit final approved sentences and metadata without requiring a reason."""
+    s = db.query(Sentence).filter(Sentence.id == sentence_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Sentence not found")
+
+    prev = {"sentence_text": s.sentence_text, "domain_id": s.domain_id, "primary_structure_id": s.primary_structure_id}
+    if body.sentence_text is not None and body.sentence_text.strip() != s.sentence_text:
+        norm = normalize_bangla(body.sentence_text)
+        new_hash = compute_sentence_hash(norm)
+        dup = db.query(Sentence).filter(Sentence.sentence_hash == new_hash, Sentence.id != s.id).first()
+        if dup:
+            raise HTTPException(status_code=409, detail="Exact duplicate sentence already exists")
+        wc = count_bangla_words(norm)
+        s.sentence_text = body.sentence_text.strip()
+        s.normalized_text = norm
+        s.sentence_hash = new_hash
+        s.word_count = wc
+        s.length_category = classify_length(wc)
+
+    if body.domain_id is not None:
+        s.domain_id = body.domain_id
+    if body.primary_structure_id is not None:
+        s.primary_structure_id = body.primary_structure_id
+    if body.notes is not None:
+        s.notes = body.notes
+    if body.secondary_tag_ids is not None:
+        db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).delete()
+        for tid in set(body.secondary_tag_ids):
+            db.add(SentenceTag(sentence_id=s.id, tag_id=tid))
+
+    has_source_edit = any(
+        val is not None
+        for val in (body.source_name, body.source_type, body.source_url, body.bibliographic_ref, body.permission_status)
+    )
+    if has_source_edit and s.source:
+        if body.permission_status is not None and body.permission_status not in ALLOWED_PERMISSION_STATUSES:
+            raise HTTPException(status_code=422, detail="Invalid permission_status")
+        shared_count = db.query(Sentence).filter(Sentence.source_id == s.source_id).count()
+        if shared_count > 1:
+            new_src = Source(
+                source_name=(body.source_name or s.source.source_name).strip(),
+                author=s.source.author,
+                publisher=s.source.publisher,
+                source_type=body.source_type or s.source.source_type,
+                source_url=body.source_url if body.source_url is not None else s.source.source_url,
+                bibliographic_ref=body.bibliographic_ref if body.bibliographic_ref is not None else s.source.bibliographic_ref,
+                publication_date=s.source.publication_date,
+                license_type=s.source.license_type,
+                license_url=s.source.license_url,
+                permission_status=body.permission_status or s.source.permission_status,
+                rights_notes=s.source.rights_notes,
+            )
+            db.add(new_src)
+            db.flush()
+            s.source_id = new_src.id
+        else:
+            if body.source_name is not None:
+                s.source.source_name = body.source_name.strip()
+            if body.source_type is not None:
+                s.source.source_type = body.source_type
+            if body.source_url is not None:
+                s.source.source_url = body.source_url
+            if body.bibliographic_ref is not None:
+                s.source.bibliographic_ref = body.bibliographic_ref
+            if body.permission_status is not None:
+                s.source.permission_status = body.permission_status
+
+    s.updated_at = datetime.now(timezone.utc)
+    record_change_log(
+        db,
+        user_id=owner.id,
+        action_type="final_dataset_edited",
+        entity_type="sentence",
+        entity_id=s.id,
+        previous_values=prev,
+        new_values={"sentence_text": s.sentence_text, "domain_id": s.domain_id, "primary_structure_id": s.primary_structure_id},
+    )
+    db.commit()
+    return {"id": s.id, "sentence_text": s.sentence_text, "status": s.status}
+
+
+@router.delete("/admin/final-dataset/{sentence_id}")
+def delete_final_dataset_sentence(
+    sentence_id: str,
+    owner: User = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Allow nazmulfahim3010 to delete an approved sentence without requiring a reason."""
+    s = db.query(Sentence).filter(Sentence.id == sentence_id).first()
+    if not s:
+        raise HTTPException(status_code=404, detail="Sentence not found")
+
+    prev = {"sentence_text": s.sentence_text, "status": s.status}
+    db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).delete()
+    db.query(SentenceRevision).filter(SentenceRevision.sentence_id == s.id).delete()
+    db.query(DuplicateCandidate).filter(
+        (DuplicateCandidate.sentence_id == s.id) | (DuplicateCandidate.candidate_sentence_id == s.id)
+    ).delete(synchronize_session=False)
+    db.query(Review).filter(Review.sentence_id == s.id).delete()
+    db.query(Assignment).filter(Assignment.sentence_id == s.id).delete()
+    db.query(Annotation).filter(Annotation.sentence_id == s.id).delete()
+    db.query(DatasetVersionSentence).filter(DatasetVersionSentence.sentence_id == s.id).delete()
+    db.delete(s)
+    record_change_log(
+        db,
+        user_id=owner.id,
+        action_type="final_dataset_deleted",
+        entity_type="sentence",
+        entity_id=sentence_id,
+        previous_values=prev,
+        new_values={"deleted": True},
+    )
+    db.commit()
+    return {"deleted": True, "id": sentence_id}
 
 
 @router.post("/admin/reviews/bulk")

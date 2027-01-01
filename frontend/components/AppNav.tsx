@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch, clearAuth, getToken } from "@/lib/api";
 
 interface StoredUser {
+  username?: string | null;
   full_name: string;
   email: string;
   role: string;
@@ -83,6 +84,9 @@ export function AppNav({ title }: { title: string }) {
           {user?.role === "admin" && (
             <div className="hidden md:flex items-center gap-1.5 text-xs">
               <Link href="/admin" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Admin</Link>
+              {user.username?.toLowerCase() === "nazmulfahim3010" && (
+                <Link href="/admin/final-dataset" className="rounded-md px-2 py-1 font-medium text-indigo-700 hover:bg-indigo-50">Final Dataset</Link>
+              )}
               <Link href="/collector" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Contributer</Link>
               <Link href="/annotation" className="rounded-md px-2 py-1 font-medium text-slate-700 hover:bg-slate-100">Annotation</Link>
             </div>

@@ -143,11 +143,14 @@ def test_full_revision_and_admin_edit_workflow(client: TestClient, db_session: S
 def test_admin_final_dataset_returns_approved_metadata_and_contributors(client: TestClient, db_session: Session) -> None:
     domain_id, tag_id = _seed_and_get_ids(db_session)
     _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    owner_u, owner_h = make_user(db_session, "nazmulfahim3010@bdtms.org", "admin")
+    owner_u.username = "nazmulfahim3010"
+    db_session.commit()
     _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
 
-    # Non-admin cannot access final dataset endpoint
-    forbidden = client.get("/api/v1/admin/final-dataset", headers=col_h)
-    assert forbidden.status_code == 403
+    # Non-owner (including regular admin and collector) cannot access final dataset endpoint
+    assert client.get("/api/v1/admin/final-dataset", headers=col_h).status_code == 403
+    assert client.get("/api/v1/admin/final-dataset", headers=admin_h).status_code == 403
 
     # Create one approved and one unapproved sentence
     s_app = client.post(
@@ -167,7 +170,7 @@ def test_admin_final_dataset_returns_approved_metadata_and_contributors(client: 
         json={"decision": "approve", "reason": "Verified for final corpus"},
     )
 
-    res = client.get("/api/v1/admin/final-dataset", headers=admin_h)
+    res = client.get("/api/v1/admin/final-dataset", headers=owner_h)
     assert res.status_code == 200
     rows = res.json()
     assert len(rows) == 1
@@ -180,6 +183,27 @@ def test_admin_final_dataset_returns_approved_metadata_and_contributors(client: 
     assert row["domain_name"] is not None
     assert row["primary_structure_name"] is not None
     assert row["source"]["source_name"] == "Prothom Alo"
+
+    # Owner can edit without reason
+    edit_res = client.patch(
+        f"/api/v1/admin/final-dataset/{s_app}",
+        headers=owner_h,
+        json={
+            "sentence_text": "শিক্ষকরা প্রতিদিন শিক্ষার্থীদের সুন্দরভাবে পাঠদান করেন।",
+            "source_name": "Updated Owner Source",
+        },
+    )
+    assert edit_res.status_code == 200
+    assert edit_res.json()["sentence_text"] == "শিক্ষকরা প্রতিদিন শিক্ষার্থীদের সুন্দরভাবে পাঠদান করেন।"
+
+    # Non-owner cannot delete
+    assert client.delete(f"/api/v1/admin/final-dataset/{s_app}", headers=admin_h).status_code == 403
+
+    # Owner can delete without reason
+    del_res = client.delete(f"/api/v1/admin/final-dataset/{s_app}", headers=owner_h)
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted"] is True
+    assert client.get("/api/v1/admin/final-dataset", headers=owner_h).json() == []
 
 
 def test_admin_bulk_approve_and_reject_with_reason(client: TestClient, db_session: Session) -> None:

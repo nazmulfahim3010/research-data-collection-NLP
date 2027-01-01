@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "@/app/admin/page";
+import FinalDatasetPage from "@/app/admin/final-dataset/page";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -31,11 +32,22 @@ describe("AdminPage Final Approved Dataset & Metadata", () => {
     localStorage.setItem("bdtms_token", "test-admin-token");
     localStorage.setItem("bdtms_role", "admin");
     localStorage.setItem("bdtms_full_name", "Nazmul Fahim (Admin)");
+    localStorage.setItem(
+      "bdtms_user",
+      JSON.stringify({ username: "nazmulfahim3010", full_name: "Nazmul Fahim (Admin)", role: "admin" })
+    );
 
-    vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(global, "fetch").mockImplementation(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const ok = (data: unknown) =>
         new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+
+      if (url.includes("/admin/final-dataset/s1") && init?.method === "PATCH") {
+        return ok({ id: "s1", sentence_text: "Updated", status: "approved" });
+      }
+      if (url.includes("/admin/final-dataset/s2") && init?.method === "DELETE") {
+        return ok({ deleted: true, id: "s2" });
+      }
 
       if (url.includes("/analytics/summary")) {
         return ok({
@@ -130,8 +142,8 @@ describe("AdminPage Final Approved Dataset & Metadata", () => {
     });
   });
 
-  it("renders approved final dataset with metadata, contributor, method, and filters", async () => {
-    render(<AdminPage />);
+  it("renders owner-only final dataset page with edit and delete without reason, and blocks others", async () => {
+    render(<FinalDatasetPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/Final Approved Dataset & Metadata \(2\)/i)).toBeTruthy();
@@ -143,11 +155,27 @@ describe("AdminPage Final Approved Dataset & Metadata", () => {
     expect(screen.getByText(/Verified corpus entry/i)).toBeTruthy();
     expect(screen.getByText(/Thasfiya \(@Thasfiya2202\)/i)).toBeTruthy();
 
-    const searchInput = screen.getByPlaceholderText(/Search sentence, source, or contributor/i);
-    fireEvent.change(searchInput, { target: { value: "Thasfiya" } });
+    // Edit first item without reason
+    const editButtons = screen.getAllByText("Edit");
+    fireEvent.click(editButtons[0]);
+    const editBox = screen.getByLabelText("Edit final sentence text") as HTMLTextAreaElement;
+    fireEvent.change(editBox, { target: { value: "সম্পাদিত বাংলা বাক্য পরীক্ষা।" } });
+    fireEvent.click(screen.getByText("Save Changes"));
+    await waitFor(() => expect(screen.getByText(/Sentence and metadata updated/i)).toBeTruthy());
 
-    expect(screen.queryByText(/Saimon \(@saimon2302\)/i)).toBeNull();
-    expect(screen.getByText(/Thasfiya \(@Thasfiya2202\)/i)).toBeTruthy();
+    // Delete second item without reason
+    const deleteButtons = screen.getAllByText("Delete");
+    fireEvent.click(deleteButtons[1]);
+    await waitFor(() => expect(screen.getByText(/Sentence deleted from final dataset/i)).toBeTruthy());
+
+    // Non-owner is blocked
+    cleanup();
+    localStorage.setItem(
+      "bdtms_user",
+      JSON.stringify({ username: "other_admin", full_name: "Other", role: "admin" })
+    );
+    render(<FinalDatasetPage />);
+    expect(screen.getByText(/Access Restricted/i)).toBeTruthy();
   });
 
   it("supports selecting multiple sentences in queue to bulk approve or reject with shared reason", async () => {
