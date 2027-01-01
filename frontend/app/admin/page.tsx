@@ -174,7 +174,7 @@ export default function AdminPage() {
       apiFetch<QueueRow[]>(queuePath),
       apiFetch<UserRow[]>("/admin/users"),
       apiFetch<{ domains: TaxonomyOption[]; grammatical_tags: TaxonomyOption[] }>("/taxonomies"),
-      apiFetch<FinalDatasetRow[]>("/admin/final-dataset"),
+      apiFetch<FinalDatasetRow[]>("/admin/final-dataset").catch(() => []),
     ]);
     setSummary(sum);
     setQueue(q);
