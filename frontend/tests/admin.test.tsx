@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "@/app/admin/page";
 import FinalDatasetPage from "@/app/admin/final-dataset/page";
 
+const mockReplace = vi.fn();
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: mockReplace }),
   usePathname: () => "/admin",
 }));
 
@@ -278,5 +280,13 @@ describe("AdminPage Final Approved Dataset & Metadata", () => {
       decision: "reject",
       reason: "Duplicate test batch",
     });
+  });
+
+  it("redirects unauthenticated visitors away from /admin to /login", () => {
+    localStorage.clear();
+    mockReplace.mockClear();
+    render(<AdminPage />);
+    expect(mockReplace).toHaveBeenCalledWith("/login");
+    expect(screen.queryByText(/Review & Edit Queue/i)).toBeNull();
   });
 });

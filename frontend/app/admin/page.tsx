@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bar,
   BarChart,
@@ -100,6 +101,8 @@ function formatDuration(seconds?: number): string {
 const PIE_COLORS = ["#4f46e5", "#059669", "#d97706", "#0284c7", "#e11d48"];
 
 export default function AdminPage() {
+  const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [queue, setQueue] = useState<QueueRow[]>([]);
   const [queueFilter, setQueueFilter] = useState<string>("submitted");
@@ -155,17 +158,32 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
+    const token = getToken();
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
     const raw = localStorage.getItem("bdtms_user");
+    let role = localStorage.getItem("bdtms_role") || "";
+    let username = "";
     if (raw) {
       try {
-        setIsOwner((JSON.parse(raw)?.username || "").toLowerCase() === "nazmulfahim3010");
+        const parsed = JSON.parse(raw);
+        role = parsed?.role || role;
+        username = (parsed?.username || "").toLowerCase();
       } catch {
-        setIsOwner(false);
+        // ignore parse error
       }
     }
+    if (role !== "admin") {
+      router.replace(role === "annotator" ? "/annotation" : "/collector");
+      return;
+    }
+    setIsOwner(username === "nazmulfahim3010");
+    setAuthChecked(true);
     loadDashboard().catch((e) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router]);
 
   async function decide(id: string, decision: string, withEdits = false) {
     setError(null);
@@ -310,6 +328,10 @@ export default function AdminPage() {
     : [];
 
   const progressPct = summary ? Math.min(100, Math.round((summary.total_approved / Math.max(1, summary.total_target)) * 100)) : 0;
+
+  if (!authChecked) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">

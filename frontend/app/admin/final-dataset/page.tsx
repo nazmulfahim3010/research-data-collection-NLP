@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ShieldAlert, Trash2 } from "lucide-react";
 import { AppNav } from "@/components/AppNav";
 import { StatusBadge } from "@/components/StatusBadge";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getToken } from "@/lib/api";
 
 interface TaxonomyOption {
   id: string;
@@ -51,6 +52,7 @@ interface FinalDatasetRow {
 }
 
 export default function FinalDatasetPage() {
+  const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [rows, setRows] = useState<FinalDatasetRow[]>([]);
   const [domains, setDomains] = useState<TaxonomyOption[]>([]);
@@ -90,6 +92,10 @@ export default function FinalDatasetPage() {
   }
 
   useEffect(() => {
+    if (!getToken()) {
+      router.replace("/login");
+      return;
+    }
     const raw = localStorage.getItem("bdtms_user");
     let username = "";
     if (raw) {
@@ -105,7 +111,7 @@ export default function FinalDatasetPage() {
     }
     setAuthorized(true);
     loadData().catch((e) => setError(e instanceof Error ? e.message : "Failed to load final dataset"));
-  }, []);
+  }, [router]);
 
   async function saveEdit(id: string) {
     setError(null);
@@ -151,6 +157,10 @@ export default function FinalDatasetPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  if (authorized === null) {
+    return null;
   }
 
   if (authorized === false) {
