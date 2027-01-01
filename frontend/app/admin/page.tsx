@@ -778,6 +778,17 @@ export default function AdminPage() {
                         className="flex-1 min-w-48 rounded-lg border border-slate-300 px-3 py-1 text-xs"
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Edit / Review Reason (required when saving edits)
+                      </label>
+                      <input
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Enter reason for edit / approval / revision..."
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-600 focus:outline-none"
+                      />
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
