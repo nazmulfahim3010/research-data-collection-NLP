@@ -47,11 +47,13 @@ textarea::placeholder {
 /* Visual dark-mode surface & text grading */
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/50,
-html.dark .bg-slate-50\/70 {
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80 {
   background-color: #0b1120 !important;
 }
 
 html.dark .bg-white,
+html.dark .bg-white\/90,
 html.dark .bg-white\/95 {
   background-color: #111827 !important;
 }
@@ -88,6 +90,7 @@ html.dark .text-indigo-600 {
 html.dark .bg-indigo-50,
 html.dark .bg-indigo-50\/50,
 html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-50\/70,
 html.dark .bg-indigo-100 {
   background-color: rgba(79, 70, 229, 0.2) !important;
 }

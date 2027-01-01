@@ -15,8 +15,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-gradient-to-b from-slate-50 via-indigo-50/30 to-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <main className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2 text-indigo-700 font-semibold text-sm">
             <BookOpen className="h-5 w-5" />
@@ -35,7 +35,7 @@ export default function Home() {
       </header>
 
       <section className="relative overflow-hidden mx-auto max-w-6xl px-6 pt-14 pb-12 text-center space-y-6">
-        <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-50 to-emerald-50 px-4 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 animate-pulse">
+        <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-4 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 animate-pulse">
           <Database className="h-3.5 w-3.5" />
           Academic NLP Corpus &amp; Dependency Annotation Platform
         </div>
@@ -146,7 +146,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-200 bg-white/90 py-8">
+      <footer className="border-t border-slate-200 bg-white py-8">
         <div className="mx-auto max-w-6xl px-6 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
           <div className="flex items-center gap-2 text-xs text-slate-600">
             <Sparkles className="h-4 w-4 text-indigo-600" />

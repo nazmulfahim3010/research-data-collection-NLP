@@ -63,7 +63,7 @@ export function PublicLandingStats() {
 
   return (
     <section className="mx-auto max-w-6xl px-6 pb-12 space-y-6">
-      <div className="rounded-3xl border border-indigo-200/80 bg-white/90 p-6 sm:p-8 shadow-sm backdrop-blur space-y-6">
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200 mb-2">
@@ -78,22 +78,22 @@ export function PublicLandingStats() {
             </p>
           </div>
           <div className="flex gap-3">
-            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
+            <div className="rounded-2xl border border-slate-200 bg-indigo-50/50 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
               <p className="text-xl font-bold text-indigo-700">{totalApproved}</p>
               <p className="text-[11px] font-medium text-indigo-600">Approved</p>
             </div>
-            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
+            <div className="rounded-2xl border border-slate-200 bg-sky-50 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
               <p className="text-xl font-bold text-sky-700">{totalSubmitted}</p>
               <p className="text-[11px] font-medium text-sky-600">Total Collected</p>
             </div>
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
+            <div className="rounded-2xl border border-slate-200 bg-emerald-50/50 px-4 py-2.5 text-center transition hover:-translate-y-0.5">
               <p className="text-xl font-bold text-emerald-700">{totalTarget}</p>
               <p className="text-[11px] font-medium text-emerald-600">Phase 1 Goal</p>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-2">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold">
             <span className="flex items-center gap-1.5 text-slate-800">
               <Activity className="h-4 w-4 text-indigo-600" />
