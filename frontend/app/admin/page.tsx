@@ -115,6 +115,19 @@ interface UserRow {
   role: string;
   can_annotate: boolean;
   is_active: boolean;
+  active_seconds?: number;
+  last_seen_at?: string | null;
+  is_working_now?: boolean;
+}
+
+function formatDuration(seconds?: number): string {
+  const total = seconds || 0;
+  if (total <= 0) return "0m";
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m`;
+  return `${total}s`;
 }
 
 const PIE_COLORS = ["#4f46e5", "#059669", "#d97706", "#0284c7", "#e11d48"];
@@ -889,6 +902,7 @@ export default function AdminPage() {
                   <th className="py-2">Full Name</th>
                   <th className="py-2">Role</th>
                   <th className="py-2">Annotator</th>
+                  <th className="py-2">Time Spent</th>
                   <th className="py-2">Status</th>
                   <th className="py-2">Action</th>
                 </tr>
@@ -900,7 +914,18 @@ export default function AdminPage() {
                     <td className="py-2.5 text-slate-900">{u.full_name}</td>
                     <td className="py-2.5 capitalize text-slate-700">{u.role === "collector" ? "contributer" : u.role}</td>
                     <td className="py-2.5 text-xs">{u.can_annotate || u.role !== "collector" ? "Yes" : "No"}</td>
-                    <td className="py-2.5 text-xs font-medium">{u.is_active ? "Active" : "Deactivated"}</td>
+                    <td className="py-2.5 text-xs font-medium text-indigo-700">{formatDuration(u.active_seconds)}</td>
+                    <td className="py-2.5 text-xs font-medium">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{u.is_active ? "Active" : "Deactivated"}</span>
+                        {u.is_working_now && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Working now
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-2.5">
                       <button onClick={() => toggleUserStatus(u)} className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
                         {u.is_active ? "Deactivate" : "Activate"}

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpen, LogOut } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { clearAuth } from "@/lib/api";
+import { apiFetch, clearAuth, getToken } from "@/lib/api";
 
 interface StoredUser {
   full_name: string;
@@ -17,6 +17,7 @@ interface StoredUser {
 export function AppNav({ title }: { title: string }) {
   const router = useRouter();
   const [user, setUser] = useState<StoredUser | null>(null);
+  const lastActivityRef = useRef<number>(0);
 
   useEffect(() => {
     const raw = localStorage.getItem("bdtms_user");
@@ -27,6 +28,38 @@ export function AppNav({ title }: { title: string }) {
         setUser(null);
       }
     }
+  }, []);
+
+  useEffect(() => {
+    lastActivityRef.current = Date.now();
+    const markActive = () => {
+      lastActivityRef.current = Date.now();
+    };
+    const events = ["mousemove", "keydown", "click", "scroll", "touchstart"] as const;
+    events.forEach((ev) => window.addEventListener(ev, markActive, { passive: true }));
+
+    // Mark user as connected/working immediately on page entry
+    if (getToken() && document.visibilityState === "visible") {
+      apiFetch("/auth/heartbeat", {
+        method: "POST",
+        body: JSON.stringify({ seconds: 5 }),
+      }).catch(() => {});
+    }
+
+    const timer = window.setInterval(() => {
+      if (!getToken()) return;
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastActivityRef.current > 60_000) return;
+      apiFetch("/auth/heartbeat", {
+        method: "POST",
+        body: JSON.stringify({ seconds: 30 }),
+      }).catch(() => {});
+    }, 30_000);
+
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((ev) => window.removeEventListener(ev, markActive));
+    };
   }, []);
 
   function logout() {

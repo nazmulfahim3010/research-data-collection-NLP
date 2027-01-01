@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.api.admin_reviews import router as admin_reviews_router
 from app.api.annotations import router as annotations_router
@@ -16,8 +17,27 @@ from app.database.session import Base, SessionLocal, engine
 from app.models.core import Collector, User
 
 
+def _ensure_user_active_seconds_column() -> None:
+    """Safely add users.active_seconds and users.last_seen_at if missing on existing DBs."""
+    try:
+        with engine.begin() as conn:
+            if settings.database_url.startswith("sqlite"):
+                cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()}
+                if cols and "active_seconds" not in cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN active_seconds INTEGER NOT NULL DEFAULT 0"))
+                if cols and "last_seen_at" not in cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN last_seen_at DATETIME"))
+            else:
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS active_seconds INTEGER NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ"))
+    except Exception:
+        # Table may not exist yet before create_all or migrations; ignore safely.
+        pass
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    _ensure_user_active_seconds_column()
     if settings.app_env == "development":
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:

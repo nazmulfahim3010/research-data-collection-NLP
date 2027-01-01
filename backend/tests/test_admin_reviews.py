@@ -284,3 +284,27 @@ def test_collector_revision_updates_full_content_and_metadata(client: TestClient
     assert data["source"]["source_name"] == "Updated Source"
     assert data["source"]["source_type"] == "book"
     assert data["source"]["permission_status"] == "verified_permission"
+
+
+def test_user_heartbeat_tracks_active_working_time(client: TestClient, db_session: Session) -> None:
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    hb1 = client.post("/api/v1/auth/heartbeat", headers=col_h, json={"seconds": 30})
+    assert hb1.status_code == 200
+    assert hb1.json()["active_seconds"] == 30
+
+    # Clamped at max 120s per heartbeat
+    hb2 = client.post("/api/v1/auth/heartbeat", headers=col_h, json={"seconds": 999})
+    assert hb2.status_code == 200
+    assert hb2.json()["active_seconds"] == 150
+
+    summary = client.get("/api/v1/analytics/summary", headers=admin_h).json()
+    prog = {p["collector_name"]: p for p in summary["collector_progress"]}
+    assert prog["c1"]["active_seconds"] == 150
+    assert prog["c1"]["is_working_now"] is True
+    assert prog["c1"]["last_seen_at"] is not None
+
+    users = {u["full_name"]: u for u in client.get("/api/v1/admin/users", headers=admin_h).json()}
+    assert users["c1"]["active_seconds"] == 150
+    assert users["c1"]["last_seen_at"] is not None

@@ -521,6 +521,7 @@ def get_analytics_summary(
     ).all():
         sents_by_col.setdefault(row[0], []).append(row)
 
+    now_utc = datetime.now(timezone.utc)
     collector_progress = []
     for usr, col in (
         db.query(User, Collector)
@@ -539,6 +540,8 @@ def get_analytics_summary(
         active_days = len({cd for _, _, cd, _, _ in col_sents if cd is not None})
         last_dt = max((upd or crt for _, _, _, upd, crt in col_sents), default=None)
         pct = round((c_approved / assigned_target) * 100, 1) if assigned_target > 0 else 0.0
+        seen_dt = usr.last_seen_at.replace(tzinfo=timezone.utc) if usr.last_seen_at and usr.last_seen_at.tzinfo is None else usr.last_seen_at
+        is_working_now = bool(seen_dt and (now_utc - seen_dt).total_seconds() <= 90)
         collector_progress.append(
             {
                 "collector_id": col.id if col else f"user-{usr.id}",
@@ -550,6 +553,9 @@ def get_analytics_summary(
                 "total_revision_requested": c_revision,
                 "total_drafts": c_drafts,
                 "active_days": active_days,
+                "active_seconds": usr.active_seconds or 0,
+                "is_working_now": is_working_now,
+                "last_seen_at": seen_dt.isoformat() if seen_dt else None,
                 "last_activity_at": last_dt.isoformat() if last_dt else None,
                 "progress_pct": pct,
             }
@@ -577,6 +583,7 @@ def get_analytics_summary(
                     "total_approved": sum(1 for _, st, _, _, _ in adm_sents if st == "approved"),
                     "total_reviews_done": reviews_by_user.get(usr.id, 0),
                     "active_days": len({cd for _, _, cd, _, _ in adm_sents if cd is not None}),
+                    "active_seconds": usr.active_seconds or 0,
                     "last_activity_at": last_dt.isoformat() if last_dt else None,
                 }
             )

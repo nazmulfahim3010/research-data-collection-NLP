@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
@@ -19,6 +21,9 @@ class UserOut(BaseModel):
     role: str
     can_annotate: bool = False
     is_active: bool
+    active_seconds: int = 0
+    last_seen_at: datetime | None = None
+    is_working_now: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -40,6 +45,23 @@ class UpdateUserStatusIn(BaseModel):
 class LoginIn(BaseModel):
     username: str | None = None
     email: EmailStr | None = None
+
+
+class HeartbeatIn(BaseModel):
+    seconds: int = 30
+
+
+@router.post("/auth/heartbeat")
+def record_heartbeat(
+    body: HeartbeatIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    delta = max(1, min(120, int(body.seconds)))
+    user.active_seconds = (user.active_seconds or 0) + delta
+    user.last_seen_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"active_seconds": user.active_seconds, "last_seen_at": user.last_seen_at.isoformat()}
 
 
 @router.get("/auth/me", response_model=UserOut)
@@ -72,8 +94,27 @@ def dev_login(body: LoginIn, db: Session = Depends(get_db)) -> dict:
 def list_users(
     _admin: User = Depends(require_role("admin")),
     db: Session = Depends(get_db),
-) -> list[User]:
-    return db.query(User).order_by(User.created_at.desc()).all()
+) -> list[dict]:
+    now_utc = datetime.now(timezone.utc)
+    users = db.query(User).order_by(User.created_at.desc()).all()
+    out = []
+    for u in users:
+        seen_dt = u.last_seen_at.replace(tzinfo=timezone.utc) if u.last_seen_at and u.last_seen_at.tzinfo is None else u.last_seen_at
+        out.append(
+            {
+                "id": u.id,
+                "username": u.username,
+                "full_name": u.full_name,
+                "email": u.email,
+                "role": u.role,
+                "can_annotate": u.can_annotate,
+                "is_active": u.is_active,
+                "active_seconds": u.active_seconds or 0,
+                "last_seen_at": seen_dt,
+                "is_working_now": bool(seen_dt and (now_utc - seen_dt).total_seconds() <= 90),
+            }
+        )
+    return out
 
 
 @router.post("/admin/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)

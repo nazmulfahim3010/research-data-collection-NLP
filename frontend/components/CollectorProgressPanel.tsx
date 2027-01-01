@@ -27,6 +27,9 @@ export interface CollectorProgressRow {
   total_revision_requested: number;
   total_drafts: number;
   active_days: number;
+  active_seconds?: number;
+  is_working_now?: boolean;
+  last_seen_at?: string | null;
   last_activity_at: string | null;
   progress_pct: number;
 }
@@ -47,6 +50,16 @@ function formatTimestamp(iso: string | null): string {
   if (!iso) return "No activity yet";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+function formatDuration(seconds?: number): string {
+  const total = seconds || 0;
+  if (total <= 0) return "0m";
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m`;
+  return `${total}s`;
 }
 
 export function CollectorProgressPanel({
@@ -234,13 +247,24 @@ export function CollectorProgressPanel({
               <th className="py-2.5">Submitted</th>
               <th className="py-2.5">Pending</th>
               <th className="py-2.5">Active Days</th>
+              <th className="py-2.5">Time Spent</th>
               <th className="py-2.5">Last Activity</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.collector_id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/70">
-                <td className="py-3 font-medium text-slate-900">{r.collector_name}</td>
+                <td className="py-3 font-medium text-slate-900">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{r.collector_name}</span>
+                    {r.is_working_now && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        Working now
+                      </span>
+                    )}
+                  </div>
+                </td>
                 {!hideApprovedTarget && (
                   <td className="py-3">
                     <span className="font-semibold text-emerald-700">{r.total_approved}</span>
@@ -253,6 +277,7 @@ export function CollectorProgressPanel({
                 <td className="py-3 text-slate-700">{r.total_submitted}</td>
                 <td className="py-3 text-amber-700">{r.total_pending}</td>
                 <td className="py-3 text-slate-700">{r.active_days}</td>
+                <td className="py-3 font-medium text-indigo-700">{formatDuration(r.active_seconds)}</td>
                 <td className="py-3 text-xs text-slate-600">
                   <span className="inline-flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5 text-slate-400" />
@@ -263,7 +288,7 @@ export function CollectorProgressPanel({
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={hideApprovedTarget ? 5 : 6} className="py-4 text-center text-slate-500">No contributer accounts found.</td>
+                <td colSpan={hideApprovedTarget ? 6 : 7} className="py-4 text-center text-slate-500">No contributer accounts found.</td>
               </tr>
             )}
           </tbody>
