@@ -20,7 +20,7 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2 text-indigo-700 font-semibold text-sm">
             <BookOpen className="h-5 w-5" />
-            <span>Bangla Treebank Research</span>
+            <span className="font-display">Bangla Treebank Research</span>
           </div>
           <div className="flex items-center gap-3">
             <ThemeToggle />
@@ -40,7 +40,7 @@ export default function Home() {
           Academic NLP Corpus &amp; Dependency Annotation Platform
         </div>
 
-        <h1 className="mx-auto max-w-4xl text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl leading-tight">
+        <h1 className="font-display mx-auto max-w-4xl text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl leading-tight">
           Research Data Collection &amp;{" "}
           <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 bg-clip-text text-transparent">
             Bangla Dependency Treebank

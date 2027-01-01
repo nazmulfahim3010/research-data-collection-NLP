@@ -74,7 +74,7 @@ export function AppNav({ title }: { title: string }) {
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2 text-indigo-700 font-semibold">
             <BookOpen className="h-5 w-5" />
-            <span>BDTMS</span>
+            <span className="font-display">BDTMS</span>
           </Link>
           <span className="text-slate-300">/</span>
           <span className="text-sm font-medium text-slate-700">{title}</span>

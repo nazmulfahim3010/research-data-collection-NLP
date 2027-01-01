@@ -53,7 +53,7 @@ export default function LoginPage() {
           </div>
           <ThemeToggle />
         </div>
-        <h1 className="mt-3 text-2xl font-bold text-slate-900">Researcher Sign In</h1>
+        <h1 className="font-display mt-3 text-2xl font-bold text-slate-900">Researcher Sign In</h1>
         <p className="mt-1 text-sm text-slate-600">
           Access the Bangla Dependency Treebank workspace.
         </p>
