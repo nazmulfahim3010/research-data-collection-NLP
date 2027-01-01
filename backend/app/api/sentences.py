@@ -63,6 +63,7 @@ class SentenceUpdateIn(BaseModel):
     primary_structure_id: str | None = None
     secondary_tag_ids: list[str] | None = None
     notes: str | None = None
+    source: SourceIn | None = None
     submit: bool | None = None
 
 
@@ -379,6 +380,46 @@ def update_sentence(
         db.query(SentenceTag).filter(SentenceTag.sentence_id == s.id).delete()
         for tid in set(body.secondary_tag_ids):
             db.add(SentenceTag(sentence_id=s.id, tag_id=tid))
+    if body.source is not None:
+        src_errors, _ = validate_source_provenance(
+            source_name=body.source.source_name,
+            source_type=body.source.source_type,
+            source_url=body.source.source_url,
+            bibliographic_ref=body.source.bibliographic_ref,
+            permission_status=body.source.permission_status,
+        )
+        if src_errors:
+            raise HTTPException(status_code=422, detail=src_errors)
+        shared_count = db.query(Sentence).filter(Sentence.source_id == s.source_id).count()
+        if shared_count > 1:
+            new_src = Source(
+                source_name=body.source.source_name.strip(),
+                author=body.source.author,
+                publisher=body.source.publisher,
+                source_type=body.source.source_type,
+                source_url=body.source.source_url,
+                bibliographic_ref=body.source.bibliographic_ref,
+                publication_date=body.source.publication_date,
+                license_type=body.source.license_type,
+                license_url=body.source.license_url,
+                permission_status=body.source.permission_status,
+                rights_notes=body.source.rights_notes,
+            )
+            db.add(new_src)
+            db.flush()
+            s.source_id = new_src.id
+        elif s.source:
+            s.source.source_name = body.source.source_name.strip()
+            s.source.author = body.source.author
+            s.source.publisher = body.source.publisher
+            s.source.source_type = body.source.source_type
+            s.source.source_url = body.source.source_url
+            s.source.bibliographic_ref = body.source.bibliographic_ref
+            s.source.publication_date = body.source.publication_date
+            s.source.license_type = body.source.license_type
+            s.source.license_url = body.source.license_url
+            s.source.permission_status = body.source.permission_status
+            s.source.rights_notes = body.source.rights_notes
     if body.submit:
         s.status = "submitted"
 

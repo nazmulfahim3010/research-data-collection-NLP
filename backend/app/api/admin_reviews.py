@@ -43,6 +43,12 @@ class ReviewDecisionIn(BaseModel):
     edited_permission_status: str | None = None
 
 
+class BulkReviewDecisionIn(BaseModel):
+    sentence_ids: list[str]
+    decision: str
+    reason: str | None = None
+
+
 class DuplicateResolveIn(BaseModel):
     review_status: str  # confirmed_duplicate | false_positive | allowed_variant
 
@@ -130,6 +136,141 @@ def get_review_queue(
             }
         )
     return results
+
+
+@router.get("/admin/final-dataset")
+def get_final_dataset(
+    _admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Return all approved sentences with full linguistic, source, contributor, and approval metadata."""
+    sentences = (
+        db.query(Sentence)
+        .filter(Sentence.status == "approved")
+        .options(
+            joinedload(Sentence.domain),
+            joinedload(Sentence.primary_structure),
+            joinedload(Sentence.source),
+            joinedload(Sentence.collector).joinedload(Collector.user),
+        )
+        .order_by(Sentence.updated_at.desc(), Sentence.created_at.desc())
+        .all()
+    )
+    sent_ids = [s.id for s in sentences]
+    sec_names_by_sent: dict[str, list[str]] = {}
+    approval_by_sent: dict[str, dict] = {}
+    if sent_ids:
+        for st, tag in (
+            db.query(SentenceTag, GrammaticalTag)
+            .join(GrammaticalTag, SentenceTag.tag_id == GrammaticalTag.id)
+            .filter(SentenceTag.sentence_id.in_(sent_ids))
+            .all()
+        ):
+            sec_names_by_sent.setdefault(st.sentence_id, []).append(tag.name)
+
+        for rev, reviewer in (
+            db.query(Review, User)
+            .join(User, Review.reviewer_id == User.id)
+            .filter(Review.sentence_id.in_(sent_ids), Review.decision == "approve")
+            .order_by(Review.created_at.desc())
+            .all()
+        ):
+            if rev.sentence_id not in approval_by_sent:
+                approval_by_sent[rev.sentence_id] = {
+                    "approved_by": reviewer.full_name,
+                    "approved_by_username": reviewer.username,
+                    "approved_at": rev.created_at.isoformat(),
+                    "approval_reason": rev.review_reason,
+                }
+
+    results = []
+    for s in sentences:
+        contrib_user = s.collector.user if s.collector else None
+        appr = approval_by_sent.get(s.id, {})
+        results.append(
+            {
+                "id": s.id,
+                "sentence_text": s.sentence_text,
+                "normalized_text": s.normalized_text,
+                "word_count": s.word_count,
+                "length_category": s.length_category,
+                "domain_name": s.domain.name if s.domain else None,
+                "primary_structure_name": s.primary_structure.name if s.primary_structure else None,
+                "secondary_tag_names": sec_names_by_sent.get(s.id, []),
+                "notes": s.notes,
+                "submitted_by": contrib_user.full_name if contrib_user else "Unknown",
+                "submitted_by_username": contrib_user.username if contrib_user else None,
+                "submitted_by_role": contrib_user.role if contrib_user else None,
+                "collection_date": s.collection_date.isoformat() if s.collection_date else None,
+                "extraction_method": s.extraction_method or ("paragraph_batch" if s.batch_id else "single_entry"),
+                "batch_id": s.batch_id,
+                "sentence_index": s.sentence_index,
+                "created_at": s.created_at.isoformat(),
+                "approved_by": appr.get("approved_by"),
+                "approved_by_username": appr.get("approved_by_username"),
+                "approved_at": appr.get("approved_at"),
+                "approval_reason": appr.get("approval_reason"),
+                "source": {
+                    "source_name": s.source.source_name,
+                    "source_type": s.source.source_type,
+                    "source_url": s.source.source_url,
+                    "bibliographic_ref": s.source.bibliographic_ref,
+                    "author": s.source.author,
+                    "publisher": s.source.publisher,
+                    "license_type": s.source.license_type,
+                    "permission_status": s.source.permission_status,
+                },
+            }
+        )
+    return results
+
+
+@router.post("/admin/reviews/bulk")
+def bulk_review_sentences(
+    body: BulkReviewDecisionIn,
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not body.sentence_ids:
+        raise HTTPException(status_code=400, detail="Select at least one sentence")
+
+    decision_to_status = {
+        "approve": "approved",
+        "reject": "rejected",
+        "request_revision": "revision_requested",
+        "archive": "archived",
+        "under_review": "under_review",
+    }
+    if body.decision not in decision_to_status:
+        raise HTTPException(status_code=400, detail="Invalid review decision")
+    if body.decision in {"reject", "request_revision"} and not (body.reason and body.reason.strip()):
+        raise HTTPException(status_code=422, detail="A documented reason is required for reject or request_revision")
+
+    sentences = db.query(Sentence).filter(Sentence.id.in_(body.sentence_ids)).all()
+    if not sentences:
+        raise HTTPException(status_code=404, detail="No matching sentences found")
+
+    new_status = decision_to_status[body.decision]
+    updated_ids: list[str] = []
+    for s in sentences:
+        prev_status = s.status
+        s.status = new_status
+        s.updated_at = datetime.now(timezone.utc)
+        db.add(Review(sentence_id=s.id, reviewer_id=admin.id, decision=body.decision, review_reason=body.reason))
+        record_change_log(
+            db,
+            user_id=admin.id,
+            action_type=f"sentence_{body.decision}",
+            entity_type="sentence",
+            entity_id=s.id,
+            previous_values={"status": prev_status},
+            new_values={"status": new_status},
+            reason=body.reason,
+        )
+        updated_ids.append(s.id)
+
+    db.commit()
+    return {"updated_count": len(updated_ids), "decision": body.decision, "status": new_status, "sentence_ids": updated_ids}
 
 
 @router.post("/admin/reviews/{sentence_id}")

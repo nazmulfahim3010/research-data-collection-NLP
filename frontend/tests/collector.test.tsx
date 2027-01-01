@@ -169,4 +169,88 @@ describe("Unified CollectorPage (/collector)", () => {
     expect((submittedPayload as unknown as { idempotency_key: string }).idempotency_key).toBe(firstKey);
     expect((submittedPayload as unknown as { source: { source_name: string } }).source.source_name).toBe("Prothom Alo");
   });
+
+  it("shows only accepted, revision, and rejected in My Submissions and supports full metadata revision edit", async () => {
+    const captured: { patchPayload: { source?: { source_name: string }; submit?: boolean } | null } = { patchPayload: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/taxonomies")) {
+          return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (url.endsWith("/analytics/summary")) {
+          return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (url.endsWith("/sentences")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: "s-sub",
+                sentence_text: "অপেক্ষমান বাক্যটি এখানে দেখাবে না।",
+                word_count: 5,
+                length_category: "short",
+                status: "submitted",
+              },
+              {
+                id: "s-app",
+                sentence_text: "অনুমোদিত বাক্যটি এখানে অবশ্যই দেখাবে।",
+                word_count: 5,
+                length_category: "short",
+                status: "approved",
+              },
+              {
+                id: "s-rev",
+                sentence_text: "সংশোধনের জন্য ফেরত পাঠানো বাক্যটি এখানে আছে।",
+                word_count: 7,
+                length_category: "short",
+                domain_id: "dom-lit",
+                primary_structure_id: "str-gen",
+                secondary_tag_ids: [],
+                notes: "Initial note",
+                source: {
+                  source_name: "Old Source",
+                  source_type: "news",
+                  source_url: "https://old.example.com",
+                  bibliographic_ref: "Ref 1",
+                  permission_status: "permission_pending",
+                },
+                status: "revision_requested",
+                latest_review_reason: "Update source name",
+              },
+              {
+                id: "s-rej",
+                sentence_text: "বাতিল করা বাক্যটিও তালিকায় দেখাবে।",
+                word_count: 5,
+                length_category: "short",
+                status: "rejected",
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.includes("/sentences/s-rev") && init?.method === "PATCH") {
+          captured.patchPayload = JSON.parse(String(init.body || "{}"));
+          return new Response(JSON.stringify({ id: "s-rev", status: "submitted" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        return new Response("{}", { status: 200 });
+      })
+    );
+
+    render(<CollectorPage />);
+    await waitFor(() => expect(screen.getByText("অনুমোদিত বাক্যটি এখানে অবশ্যই দেখাবে।")).toBeTruthy());
+
+    expect(screen.queryByText("অপেক্ষমান বাক্যটি এখানে দেখাবে না।")).toBeNull();
+    expect(screen.getByText("সংশোধনের জন্য ফেরত পাঠানো বাক্যটি এখানে আছে।")).toBeTruthy();
+    expect(screen.getByText("বাতিল করা বাক্যটিও তালিকায় দেখাবে।")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Edit & Resubmit"));
+    const srcInput = screen.getByLabelText("Revision Source Name") as HTMLInputElement;
+    expect(srcInput.value).toBe("Old Source");
+    fireEvent.change(srcInput, { target: { value: "Corrected Daily" } });
+    fireEvent.click(screen.getByText("Resubmit"));
+
+    await waitFor(() => expect(captured.patchPayload).not.toBeNull());
+    expect(captured.patchPayload?.source?.source_name).toBe("Corrected Daily");
+    expect(captured.patchPayload?.submit).toBe(true);
+  });
 });

@@ -138,3 +138,149 @@ def test_full_revision_and_admin_edit_workflow(client: TestClient, db_session: S
     adm_summary = client.get("/api/v1/analytics/summary", headers=admin_h).json()
     assert len(adm_summary["admin_progress"]) == 1
     assert adm_summary["admin_progress"][0]["total_reviews_done"] >= 2
+
+
+def test_admin_final_dataset_returns_approved_metadata_and_contributors(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    # Non-admin cannot access final dataset endpoint
+    forbidden = client.get("/api/v1/admin/final-dataset", headers=col_h)
+    assert forbidden.status_code == 403
+
+    # Create one approved and one unapproved sentence
+    s_app = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    ).json()["id"]
+    client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("রহিম আজ সকালে বিদ্যালয়ে গিয়েছিল।", domain_id, tag_id),
+    )
+
+    client.post(
+        f"/api/v1/admin/reviews/{s_app}",
+        headers=admin_h,
+        json={"decision": "approve", "reason": "Verified for final corpus"},
+    )
+
+    res = client.get("/api/v1/admin/final-dataset", headers=admin_h)
+    assert res.status_code == 200
+    rows = res.json()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == s_app
+    assert row["submitted_by"] == "c1"
+    assert row["submitted_by_role"] == "collector"
+    assert row["approved_by"] == "admin"
+    assert row["approval_reason"] == "Verified for final corpus"
+    assert row["domain_name"] is not None
+    assert row["primary_structure_name"] is not None
+    assert row["source"]["source_name"] == "Prothom Alo"
+
+
+def test_admin_bulk_approve_and_reject_with_reason(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    s1 = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    ).json()["id"]
+    s2 = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("রহিম আজ সকালে বিদ্যালয়ে গিয়েছিল।", domain_id, tag_id),
+    ).json()["id"]
+    s3 = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("মেয়েটি প্রতিদিন সকালে বাগানে সুন্দর ফুল তুলে আনে।", domain_id, tag_id),
+    ).json()["id"]
+
+    # Non-admin denied
+    assert client.post("/api/v1/admin/reviews/bulk", headers=col_h, json={"sentence_ids": [s1], "decision": "approve"}).status_code == 403
+
+    # Bulk reject without reason fails
+    no_reason = client.post(
+        "/api/v1/admin/reviews/bulk",
+        headers=admin_h,
+        json={"sentence_ids": [s1, s2], "decision": "reject"},
+    )
+    assert no_reason.status_code == 422
+
+    # Bulk approve s1 and s2
+    bulk_app = client.post(
+        "/api/v1/admin/reviews/bulk",
+        headers=admin_h,
+        json={"sentence_ids": [s1, s2], "decision": "approve", "reason": "Batch verified"},
+    )
+    assert bulk_app.status_code == 200
+    assert bulk_app.json()["updated_count"] == 2
+    assert db_session.query(Sentence).filter(Sentence.id == s1).first().status == "approved"
+    assert db_session.query(Sentence).filter(Sentence.id == s2).first().status == "approved"
+
+    # Bulk reject s3 with reason
+    bulk_rej = client.post(
+        "/api/v1/admin/reviews/bulk",
+        headers=admin_h,
+        json={"sentence_ids": [s3], "decision": "reject", "reason": "Off-topic test data"},
+    )
+    assert bulk_rej.status_code == 200
+    assert db_session.query(Sentence).filter(Sentence.id == s3).first().status == "rejected"
+
+
+def test_collector_revision_updates_full_content_and_metadata(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    alt_dom = Domain(name="Literature Revision", slug="lit-revision", target_count=100)
+    alt_tag = GrammaticalTag(name="Passive Revision", slug="passive-revision", is_primary_stratum=True, target_count=50)
+    db_session.add_all([alt_dom, alt_tag])
+    db_session.commit()
+
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    sub = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    ).json()
+    sid = sub["id"]
+
+    client.post(
+        f"/api/v1/admin/reviews/{sid}",
+        headers=admin_h,
+        json={"decision": "request_revision", "reason": "Fix source and domain"},
+    )
+
+    patch = client.patch(
+        f"/api/v1/sentences/{sid}",
+        headers=col_h,
+        json={
+            "sentence_text": "শিক্ষকরা প্রতিদিন শিক্ষার্থীদের মনোযোগ দিয়ে নতুন পাঠদান করেন।",
+            "domain_id": alt_dom.id,
+            "primary_structure_id": alt_tag.id,
+            "notes": "Updated by contributor",
+            "source": {
+                "source_name": "Updated Source",
+                "source_type": "book",
+                "bibliographic_ref": "Chapter 3",
+                "permission_status": "verified_permission",
+            },
+            "submit": True,
+        },
+    )
+    assert patch.status_code == 200
+    data = patch.json()
+    assert data["status"] == "submitted"
+    assert data["domain_id"] == alt_dom.id
+    assert data["primary_structure_id"] == alt_tag.id
+    assert data["notes"] == "Updated by contributor"
+    assert data["source"]["source_name"] == "Updated Source"
+    assert data["source"]["source_type"] == "book"
+    assert data["source"]["permission_status"] == "verified_permission"
