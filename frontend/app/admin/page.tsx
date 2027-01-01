@@ -174,7 +174,39 @@ export default function AdminPage() {
       apiFetch<QueueRow[]>(queuePath),
       apiFetch<UserRow[]>("/admin/users"),
       apiFetch<{ domains: TaxonomyOption[]; grammatical_tags: TaxonomyOption[] }>("/taxonomies"),
-      apiFetch<FinalDatasetRow[]>("/admin/final-dataset").catch(() => []),
+      apiFetch<FinalDatasetRow[]>("/admin/final-dataset").catch(async () => {
+        const approvedQueue = await apiFetch<QueueRow[]>("/admin/reviews/queue?status_filter=approved").catch(() => []);
+        return approvedQueue.map((item) => ({
+          id: item.id,
+          sentence_text: item.sentence_text,
+          normalized_text: item.sentence_text,
+          word_count: item.word_count,
+          length_category: item.length_category,
+          domain_name: item.domain_name,
+          primary_structure_name: item.primary_structure_name,
+          secondary_tag_names: [],
+          notes: item.notes,
+          submitted_by: item.submitted_by || "Unknown",
+          submitted_by_username: item.submitted_by_username,
+          submitted_by_role: null,
+          collection_date: null,
+          extraction_method: null,
+          batch_id: null,
+          sentence_index: null,
+          created_at: "",
+          approved_by: null,
+          approved_by_username: null,
+          approved_at: null,
+          approval_reason: null,
+          source: {
+            source_name: item.source.source_name,
+            source_type: item.source.source_type || "news",
+            source_url: item.source.source_url,
+            bibliographic_ref: item.source.bibliographic_ref,
+            permission_status: item.source.permission_status,
+          },
+        }));
+      }),
     ]);
     setSummary(sum);
     setQueue(q);
