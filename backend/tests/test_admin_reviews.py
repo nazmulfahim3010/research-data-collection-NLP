@@ -332,3 +332,29 @@ def test_user_heartbeat_tracks_active_working_time(client: TestClient, db_sessio
     users = {u["full_name"]: u for u in client.get("/api/v1/admin/users", headers=admin_h).json()}
     assert users["c1"]["active_seconds"] == 150
     assert users["c1"]["last_seen_at"] is not None
+
+
+def test_public_stats_returns_only_non_private_aggregates(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, col_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    s1 = client.post(
+        "/api/v1/sentences",
+        headers=col_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    ).json()["id"]
+    client.post(f"/api/v1/admin/reviews/{s1}", headers=admin_h, json={"decision": "approve"})
+
+    # No auth header required
+    res = client.get("/api/v1/public/stats")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["total_approved"] == 1
+    assert data["total_submitted"] == 1
+    assert "domain_distribution" in data
+    assert "strata_distribution" in data
+    # Must not expose private contributor names or raw sentence text
+    raw = str(data)
+    assert "c1@bdtms.org" not in raw
+    assert "শিক্ষকরা" not in raw

@@ -612,6 +612,51 @@ def list_audit_logs(
     ]
 
 
+@router.get("/public/stats")
+def get_public_stats(db: Session = Depends(get_db)) -> dict:
+    """Return non-private aggregate corpus progress and data type breakdowns for the public landing page."""
+    total_approved = db.query(Sentence).filter(Sentence.status == "approved").count()
+    total_submitted = db.query(Sentence).filter(Sentence.status != "draft").count()
+    total_cfg = db.query(QuotaConfig).filter(QuotaConfig.key == "total_target").first()
+
+    length_counts = dict(
+        db.query(Sentence.length_category, func.count(Sentence.id))
+        .filter(Sentence.status == "approved")
+        .group_by(Sentence.length_category)
+        .all()
+    )
+
+    domain_app = dict(
+        db.query(Sentence.domain_id, func.count(Sentence.id))
+        .filter(Sentence.status == "approved")
+        .group_by(Sentence.domain_id)
+        .all()
+    )
+    domain_distribution = [
+        {"domain": d.name, "approved": domain_app.get(d.id, 0), "target": d.target_count}
+        for d in db.query(Domain).order_by(Domain.name).all()
+    ]
+
+    strata_distribution = [
+        {"stratum": t.name, "approved": cnt, "target": t.target_count}
+        for t, cnt in db.query(GrammaticalTag, func.count(Sentence.id))
+        .filter(GrammaticalTag.is_primary_stratum.is_(True))
+        .outerjoin(Sentence, (Sentence.primary_structure_id == GrammaticalTag.id) & (Sentence.status == "approved"))
+        .group_by(GrammaticalTag.id)
+        .order_by(GrammaticalTag.name)
+        .all()
+    ]
+
+    return {
+        "total_target": total_cfg.value_json["target"] if total_cfg else 1000,
+        "total_approved": total_approved,
+        "total_submitted": total_submitted,
+        "length_distribution": length_counts,
+        "domain_distribution": domain_distribution,
+        "strata_distribution": strata_distribution,
+    }
+
+
 @router.get("/analytics/summary")
 def get_analytics_summary(
     user: User = Depends(get_current_user),
