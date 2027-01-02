@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f1ea;
-  --foreground: #1c1917;
-  --surface: #faf8f3;
-  --surface-muted: #eeeae0;
-  --border: #e5e0d5;
+  --background: #eef2f6;
+  --foreground: #1e293b;
+  --surface: #f8fafc;
+  --surface-muted: #e2e8f0;
+  --border: #d5dde8;
   --primary: #4338ca;
 }
 
@@ -49,23 +49,23 @@ textarea::placeholder {
   color: #94a3b8;
 }
 
-/* Warm off-white grading in light mode */
+/* Soft eye-pleasing cool-mist grading in light mode */
 html:not(.dark) .bg-slate-50,
 html:not(.dark) .bg-slate-50\/50,
 html:not(.dark) .bg-slate-50\/70,
 html:not(.dark) .bg-slate-50\/80 {
-  background-color: #f4f1ea !important;
+  background-color: #eef2f6 !important;
 }
 
 html:not(.dark) .bg-white,
 html:not(.dark) .bg-white\/90,
 html:not(.dark) .bg-white\/95 {
-  background-color: #faf8f3 !important;
+  background-color: #f8fafc !important;
 }
 
 html:not(.dark) .border-slate-200,
 html:not(.dark) .border-slate-100 {
-  border-color: #e5e0d5 !important;
+  border-color: #d5dde8 !important;
 }
 
 /* Visual dark-mode surface & text grading */
