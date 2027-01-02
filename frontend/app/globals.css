@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --surface: #ffffff;
-  --surface-muted: #f1f5f9;
-  --border: #e2e8f0;
+  --background: #f4f1ea;
+  --foreground: #1c1917;
+  --surface: #faf8f3;
+  --surface-muted: #eeeae0;
+  --border: #e5e0d5;
   --primary: #4338ca;
 }
 
@@ -47,6 +47,25 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color: #94a3b8;
+}
+
+/* Warm off-white grading in light mode */
+html:not(.dark) .bg-slate-50,
+html:not(.dark) .bg-slate-50\/50,
+html:not(.dark) .bg-slate-50\/70,
+html:not(.dark) .bg-slate-50\/80 {
+  background-color: #f4f1ea !important;
+}
+
+html:not(.dark) .bg-white,
+html:not(.dark) .bg-white\/90,
+html:not(.dark) .bg-white\/95 {
+  background-color: #faf8f3 !important;
+}
+
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-slate-100 {
+  border-color: #e5e0d5 !important;
 }
 
 /* Visual dark-mode surface & text grading */
