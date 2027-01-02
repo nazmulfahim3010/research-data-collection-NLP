@@ -128,7 +128,27 @@ export default function CollectorPage() {
     if (sum.domain_distribution_approved) setDomainProgress(sum.domain_distribution_approved);
     if (sum.strata_distribution_approved) setStrataProgress(sum.strata_distribution_approved);
     if (sum.total_target) setTotalTarget(sum.total_target);
-    if (personal) setPersonalProgress(personal);
+    if (personal) {
+      setPersonalProgress(personal);
+    } else {
+      const nonDraft = list.filter((s) => s.status !== "draft");
+      const totalSub = nonDraft.length;
+      const appClean = nonDraft.filter((s) => s.status === "approved").length;
+      const needsMod = nonDraft.filter((s) => s.status === "revision_requested").length;
+      const pend = nonDraft.filter((s) => s.status === "submitted" || s.status === "under_review").length;
+      const rej = nonDraft.filter((s) => s.status === "rejected").length;
+      const revTotal = totalSub - pend;
+      setPersonalProgress({
+        total_submitted: totalSub,
+        approved_clean_count: appClean,
+        modified_by_reviewer_count: 0,
+        needs_modification_count: needsMod,
+        pending_count: pend,
+        rejected_count: rej,
+        right_pct: totalSub > 0 ? Math.round((appClean / totalSub) * 1000) / 10 : 0,
+        accuracy_of_reviewed_pct: revTotal > 0 ? Math.round((appClean / revTotal) * 1000) / 10 : 0,
+      });
+    }
   }
 
   useEffect(() => {
