@@ -142,12 +142,12 @@ export function CollectorProgressPanel({
 
           {hideApprovedTarget && (
             <div className="h-56 w-full flex flex-col items-center justify-center">
-              <p className="text-xs font-semibold text-slate-600 mb-1">Contribution Share (Submitted)</p>
-              {teamSubmitted > 0 ? (
+              <p className="text-xs font-semibold text-slate-600 mb-1">Contribution Share (Approved)</p>
+              {teamApproved > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={rows.map((r) => ({ name: r.collector_name, value: r.total_submitted }))}
+                      data={rows.map((r) => ({ name: r.collector_name, value: r.total_approved }))}
                       dataKey="value"
                       nameKey="name"
                       cx="50%"
@@ -164,7 +164,7 @@ export function CollectorProgressPanel({
                   </PieChart>
                 </ResponsiveContainer>
               ) : (
-                <p className="text-xs text-slate-500">Pie chart will appear once sentences are submitted.</p>
+                <p className="text-xs text-slate-500">Pie chart will appear once sentences are approved.</p>
               )}
             </div>
           )}
