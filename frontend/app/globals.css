@@ -139,6 +139,16 @@ html.dark .bg-emerald-50\/50 {
   background-color: rgba(16, 185, 129, 0.15) !important;
 }
 
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/50 {
+  background-color: rgba(14, 165, 233, 0.15) !important;
+}
+
+html.dark .text-sky-800,
+html.dark .text-sky-700 {
+  color: #7dd3fc !important;
+}
+
 html.dark .text-emerald-800,
 html.dark .text-emerald-700 {
   color: #6ee7b7 !important;
