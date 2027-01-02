@@ -9,6 +9,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   BarChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  PieChart: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Pie: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  Cell: () => <div />,
   Bar: () => <div />,
   XAxis: () => <div />,
   YAxis: () => <div />,
@@ -303,5 +306,40 @@ describe("Unified CollectorPage (/collector)", () => {
 
     fireEvent.click(screen.getByText("Mark all as read"));
     await waitFor(() => expect(markedRead).toBe(true));
+  });
+
+  it("renders Personal Progress Track with right percentage, reviewer-modified, revision, and pending counts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/sentences/personal-progress")) {
+          return new Response(
+            JSON.stringify({
+              total_submitted: 10,
+              approved_clean_count: 6,
+              modified_by_reviewer_count: 2,
+              needs_modification_count: 1,
+              pending_count: 1,
+              rejected_count: 0,
+              right_pct: 60.0,
+              accuracy_of_reviewed_pct: 66.7,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.endsWith("/taxonomies")) return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
+        if (url.endsWith("/sentences")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+        if (url.endsWith("/analytics/summary")) return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response("{}", { status: 200 });
+      })
+    );
+
+    render(<CollectorPage />);
+    await waitFor(() => expect(screen.getByText("Personal Progress Track")).toBeTruthy());
+    expect(screen.getByText("60% Right")).toBeTruthy();
+    expect(screen.getByText("66.7% of reviewed clean")).toBeTruthy();
+    expect(screen.getByText("Modified by Reviewer")).toBeTruthy();
+    expect(screen.getByText("Needs Modification")).toBeTruthy();
+    expect(screen.getAllByText("Pending Review").length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import settings
 from app.database.session import get_db
 from app.models.core import (
+    ChangeLog,
     Collector,
     Domain,
     DuplicateCandidate,
@@ -15,6 +16,7 @@ from app.models.core import (
     QuotaConfig,
     Review,
     Sentence,
+    SentenceRevision,
     SentenceTag,
     Source,
     User,
@@ -337,6 +339,92 @@ def list_sentences(
         )
         for s in sentences
     ]
+
+
+@router.get("/personal-progress")
+def get_personal_progress(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return personal accuracy, reviewer modifications, revision-needed, and pending counts for the logged-in user."""
+    empty = {
+        "total_submitted": 0,
+        "approved_clean_count": 0,
+        "modified_by_reviewer_count": 0,
+        "needs_modification_count": 0,
+        "pending_count": 0,
+        "rejected_count": 0,
+        "right_pct": 0.0,
+        "accuracy_of_reviewed_pct": 0.0,
+    }
+    if user.role not in {"collector", "admin"}:
+        return empty
+    collector = db.query(Collector).filter(Collector.user_id == user.id).first()
+    if not collector:
+        return empty
+
+    sents = (
+        db.query(Sentence.id, Sentence.status)
+        .filter(Sentence.collector_id == collector.id, Sentence.status != "draft")
+        .all()
+    )
+    if not sents:
+        return empty
+
+    sent_ids = [sid for sid, _ in sents]
+    reviewer_modified_ids = {
+        row[0]
+        for row in db.query(SentenceRevision.sentence_id)
+        .filter(SentenceRevision.sentence_id.in_(sent_ids))
+        .all()
+    }
+    for cl in (
+        db.query(ChangeLog)
+        .filter(
+            ChangeLog.entity_type == "sentence",
+            ChangeLog.entity_id.in_(sent_ids),
+            ChangeLog.user_id != user.id,
+        )
+        .all()
+    ):
+        prev = cl.previous_values or {}
+        curr = cl.new_values or {}
+        if (
+            cl.action_type == "final_dataset_edited"
+            or (prev.get("sentence_text") is not None and prev.get("sentence_text") != curr.get("sentence_text"))
+            or (prev.get("primary_structure_id") is not None and prev.get("primary_structure_id") != curr.get("primary_structure_id"))
+        ):
+            reviewer_modified_ids.add(cl.entity_id)
+
+    had_revision_ids = {
+        row[0]
+        for row in db.query(Review.sentence_id)
+        .filter(Review.sentence_id.in_(sent_ids), Review.decision == "request_revision")
+        .all()
+    }
+
+    total_submitted = len(sents)
+    pending_count = sum(1 for _, st in sents if st in {"submitted", "under_review"})
+    needs_modification_count = sum(1 for _, st in sents if st == "revision_requested")
+    rejected_count = sum(1 for _, st in sents if st == "rejected")
+    modified_by_reviewer_count = sum(1 for sid, _ in sents if sid in reviewer_modified_ids)
+    approved_clean_count = sum(
+        1 for sid, st in sents if st == "approved" and sid not in reviewer_modified_ids and sid not in had_revision_ids
+    )
+    reviewed_total = total_submitted - pending_count
+    right_pct = round((approved_clean_count / total_submitted) * 100, 1) if total_submitted > 0 else 0.0
+    accuracy_of_reviewed_pct = round((approved_clean_count / reviewed_total) * 100, 1) if reviewed_total > 0 else 0.0
+
+    return {
+        "total_submitted": total_submitted,
+        "approved_clean_count": approved_clean_count,
+        "modified_by_reviewer_count": modified_by_reviewer_count,
+        "needs_modification_count": needs_modification_count,
+        "pending_count": pending_count,
+        "rejected_count": rejected_count,
+        "right_pct": right_pct,
+        "accuracy_of_reviewed_pct": accuracy_of_reviewed_pct,
+    }
 
 
 @router.get("/notifications")

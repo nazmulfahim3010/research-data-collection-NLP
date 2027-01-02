@@ -410,3 +410,39 @@ def test_contributor_notification_center_lists_reviews_and_marks_read(client: Te
     assert mark.status_code == 200
     assert mark.json()["unread_count"] == 0
     assert client.get("/api/v1/sentences/notifications", headers=c1_h).json()["unread_count"] == 0
+
+
+def test_personal_progress_tracks_clean_modified_revision_and_pending(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, c1_h = make_user(db_session, "c1@bdtms.org", "collector")
+
+    # 1. Clean approved
+    s1 = client.post("/api/v1/sentences", headers=c1_h, json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id)).json()["id"]
+    client.post(f"/api/v1/admin/reviews/{s1}", headers=admin_h, json={"decision": "approve"})
+
+    # 2. Modified by reviewer & approved
+    s2 = client.post("/api/v1/sentences", headers=c1_h, json=_payload("রহিম আজ সকালে বিদ্যালয়ে গিয়েছিল।", domain_id, tag_id)).json()["id"]
+    client.post(
+        f"/api/v1/admin/reviews/{s2}",
+        headers=admin_h,
+        json={"decision": "approve", "edited_text": "রহিম আজ সকালে দ্রুত বিদ্যালয়ে গিয়েছিল।", "reason": "Added missing word"},
+    )
+
+    # 3. Needs modification (revision_requested)
+    s3 = client.post("/api/v1/sentences", headers=c1_h, json=_payload("মেয়েটি প্রতিদিন সকালে বাগানে সুন্দর ফুল তুলে আনে।", domain_id, tag_id)).json()["id"]
+    client.post(f"/api/v1/admin/reviews/{s3}", headers=admin_h, json={"decision": "request_revision", "reason": "Fix source"})
+
+    # 4. Pending
+    client.post("/api/v1/sentences", headers=c1_h, json=_payload("আমি প্রতিদিন সকালে বাংলা বই পড়ি এবং লিখি।", domain_id, tag_id))
+
+    prog = client.get("/api/v1/sentences/personal-progress", headers=c1_h)
+    assert prog.status_code == 200
+    d = prog.json()
+    assert d["total_submitted"] == 4
+    assert d["approved_clean_count"] == 1
+    assert d["modified_by_reviewer_count"] == 1
+    assert d["needs_modification_count"] == 1
+    assert d["pending_count"] == 1
+    assert d["right_pct"] == 25.0
+    assert d["accuracy_of_reviewed_pct"] == 33.3

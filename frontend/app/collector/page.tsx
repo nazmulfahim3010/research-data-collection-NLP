@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, CheckCircle2, FilePlus2, SearchCheck } from "lucide-react";
 import { AppNav } from "@/components/AppNav";
 import { BatchReviewCards, BatchReviewItem, GrammarSuggestionItem, TaxonomyOption } from "@/components/BatchReviewCards";
@@ -63,6 +63,17 @@ interface SentenceRow {
   latest_review_reason?: string | null;
 }
 
+interface PersonalProgress {
+  total_submitted: number;
+  approved_clean_count: number;
+  modified_by_reviewer_count: number;
+  needs_modification_count: number;
+  pending_count: number;
+  rejected_count: number;
+  right_pct: number;
+  accuracy_of_reviewed_pct: number;
+}
+
 function makeKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -92,6 +103,7 @@ export default function CollectorPage() {
   const [domainProgress, setDomainProgress] = useState<DomainProgressRow[]>([]);
   const [strataProgress, setStrataProgress] = useState<StrataProgressRow[]>([]);
   const [totalTarget, setTotalTarget] = useState<number>(1000);
+  const [personalProgress, setPersonalProgress] = useState<PersonalProgress | null>(null);
   const [revEditingId, setRevEditingId] = useState<string | null>(null);
   const [revEditingText, setRevEditingText] = useState<string>("");
   const [revDomainId, setRevDomainId] = useState<string>("");
@@ -109,10 +121,11 @@ export default function CollectorPage() {
   const reqSeqRef = useRef<number>(0);
 
   async function loadAll() {
-    const [tax, list, sum] = await Promise.all([
+    const [tax, list, sum, personal] = await Promise.all([
       apiFetch<{ domains: TaxonomyOption[]; grammatical_tags: TaxonomyOption[] }>("/taxonomies"),
       apiFetch<SentenceRow[]>("/sentences"),
       apiFetch<{ total_target?: number; collector_progress: CollectorProgressRow[]; domain_distribution_approved?: DomainProgressRow[]; strata_distribution_approved?: StrataProgressRow[] }>("/analytics/summary"),
+      apiFetch<PersonalProgress>("/sentences/personal-progress").catch(() => null),
     ]);
     setDomains(tax.domains);
     const prim = tax.grammatical_tags.filter((t) => t.is_primary_stratum);
@@ -126,6 +139,7 @@ export default function CollectorPage() {
     if (sum.domain_distribution_approved) setDomainProgress(sum.domain_distribution_approved);
     if (sum.strata_distribution_approved) setStrataProgress(sum.strata_distribution_approved);
     if (sum.total_target) setTotalTarget(sum.total_target);
+    if (personal) setPersonalProgress(personal);
   }
 
   useEffect(() => {
@@ -350,6 +364,82 @@ export default function CollectorPage() {
             </div>
           </div>
         </section>
+
+        {personalProgress && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">Personal Progress Track</h2>
+                <p className="text-xs text-slate-500">
+                  Your personal accuracy rate, sentences modified by a reviewer, sentences needing modification, and pending review count.
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-right">
+                <p className="text-lg font-bold text-emerald-700">{personalProgress.right_pct}% Right</p>
+                <p className="text-[11px] text-emerald-700">
+                  {personalProgress.accuracy_of_reviewed_pct}% of reviewed clean
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-center">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                  <p className="text-xs font-medium text-emerald-700">Written Right (Clean)</p>
+                  <p className="mt-1 text-2xl font-bold text-emerald-800">{personalProgress.approved_clean_count}</p>
+                </div>
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
+                  <p className="text-xs font-medium text-indigo-700">Modified by Reviewer</p>
+                  <p className="mt-1 text-2xl font-bold text-indigo-800">{personalProgress.modified_by_reviewer_count}</p>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+                  <p className="text-xs font-medium text-amber-800">Needs Modification</p>
+                  <p className="mt-1 text-2xl font-bold text-amber-900">{personalProgress.needs_modification_count}</p>
+                </div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3.5">
+                  <p className="text-xs font-medium text-sky-700">Pending Review</p>
+                  <p className="mt-1 text-2xl font-bold text-sky-800">{personalProgress.pending_count}</p>
+                </div>
+                <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-3.5">
+                  <p className="text-xs font-medium text-rose-700">Rejected</p>
+                  <p className="mt-1 text-2xl font-bold text-rose-800">{personalProgress.rejected_count}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <p className="text-xs font-medium text-slate-600">Total Submitted</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">{personalProgress.total_submitted}</p>
+                </div>
+              </div>
+
+              <div className="h-56 w-full flex flex-col items-center justify-center">
+                {(() => {
+                  const pieData = [
+                    { name: "Written Right", value: personalProgress.approved_clean_count, color: "#10b981" },
+                    { name: "Modified by Reviewer", value: personalProgress.modified_by_reviewer_count, color: "#6366f1" },
+                    { name: "Needs Modification", value: personalProgress.needs_modification_count, color: "#f59e0b" },
+                    { name: "Pending", value: personalProgress.pending_count, color: "#0ea5e9" },
+                    { name: "Rejected", value: personalProgress.rejected_count, color: "#e11d48" },
+                  ].filter((d) => d.value > 0);
+                  if (pieData.length === 0) {
+                    return <p className="text-xs text-slate-500">Pie chart will appear once you submit sentences.</p>;
+                  }
+                  return (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={72} label>
+                          {pieData.map((entry, idx) => (
+                            <Cell key={idx} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  );
+                })()}
+              </div>
+            </div>
+          </section>
+        )}
 
         <CollectorProgressPanel rows={teamProgress} domainRows={domainProgress} strataRows={strataProgress} hideApprovedTarget totalTarget={totalTarget} />
 
