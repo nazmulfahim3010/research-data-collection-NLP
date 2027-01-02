@@ -253,4 +253,55 @@ describe("Unified CollectorPage (/collector)", () => {
     expect(captured.patchPayload?.source?.source_name).toBe("Corrected Daily");
     expect(captured.patchPayload?.submit).toBe(true);
   });
+
+  it("renders notification center bell with unread revision alert and marks all as read", async () => {
+    localStorage.setItem("bdtms_token", "col-token");
+    localStorage.setItem("bdtms_user", JSON.stringify({ username: "saimon2302", full_name: "Saimon", role: "collector" }));
+
+    let markedRead = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/sentences/notifications/read") && init?.method === "POST") {
+          markedRead = true;
+          return new Response(JSON.stringify({ unread_count: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (url.endsWith("/sentences/notifications")) {
+          return new Response(
+            JSON.stringify({
+              unread_count: 1,
+              items: [
+                {
+                  id: "rev-1",
+                  sentence_id: "s-1",
+                  sentence_text: "সংশোধনের জন্য ফেরত পাঠানো বাক্য।",
+                  sentence_status: "revision_requested",
+                  decision: "request_revision",
+                  review_reason: "Check source URL",
+                  reviewer_name: "Nazmul Fahim (Admin)",
+                  created_at: "2027-01-02T12:00:00Z",
+                  is_unread: true,
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url.endsWith("/taxonomies")) return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
+        if (url.endsWith("/sentences")) return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+        if (url.endsWith("/analytics/summary")) return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response("{}", { status: 200 });
+      })
+    );
+
+    render(<CollectorPage />);
+    const bell = await screen.findByLabelText("Notification Center");
+    await waitFor(() => expect(screen.getByText("1")).toBeTruthy());
+
+    fireEvent.click(bell);
+    expect(screen.getByText(/Reason: Check source URL/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Mark all as read"));
+    await waitFor(() => expect(markedRead).toBe(true));
+  });
 });

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -337,6 +337,65 @@ def list_sentences(
         )
         for s in sentences
     ]
+
+
+@router.get("/notifications")
+def list_my_notifications(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return review/revision notifications for the current user's submitted sentences."""
+    if user.role not in {"collector", "admin"}:
+        return {"unread_count": 0, "items": []}
+    collector = db.query(Collector).filter(Collector.user_id == user.id).first()
+    if not collector:
+        return {"unread_count": 0, "items": []}
+
+    rows = (
+        db.query(Review, Sentence, User)
+        .join(Sentence, Review.sentence_id == Sentence.id)
+        .join(User, Review.reviewer_id == User.id)
+        .filter(Sentence.collector_id == collector.id)
+        .order_by(Review.created_at.desc())
+        .limit(50)
+        .all()
+    )
+
+    read_at = user.last_notification_read_at
+    if read_at and read_at.tzinfo is None:
+        read_at = read_at.replace(tzinfo=timezone.utc)
+
+    items = []
+    unread_count = 0
+    for rev, sent, reviewer in rows:
+        created_dt = rev.created_at.replace(tzinfo=timezone.utc) if rev.created_at.tzinfo is None else rev.created_at
+        is_unread = bool(read_at is None or created_dt > read_at)
+        if is_unread:
+            unread_count += 1
+        items.append(
+            {
+                "id": rev.id,
+                "sentence_id": sent.id,
+                "sentence_text": sent.sentence_text,
+                "sentence_status": sent.status,
+                "decision": rev.decision,
+                "review_reason": rev.review_reason,
+                "reviewer_name": reviewer.full_name,
+                "created_at": created_dt.isoformat(),
+                "is_unread": is_unread,
+            }
+        )
+    return {"unread_count": unread_count, "items": items}
+
+
+@router.post("/notifications/read")
+def mark_notifications_read(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    user.last_notification_read_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"unread_count": 0}
 
 
 @router.patch("/{sentence_id}")

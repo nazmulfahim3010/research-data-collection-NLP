@@ -374,3 +374,39 @@ def test_list_sentences_returns_only_own_submissions_for_admin_too(client: TestC
 
     # Admin should NOT see collector's sentence in GET /api/v1/sentences (My Submissions)
     assert client.get("/api/v1/sentences", headers=admin_h).json() == []
+
+
+def test_contributor_notification_center_lists_reviews_and_marks_read(client: TestClient, db_session: Session) -> None:
+    domain_id, tag_id = _seed_and_get_ids(db_session)
+    _, admin_h = make_user(db_session, "admin@bdtms.org", "admin")
+    _, c1_h = make_user(db_session, "c1@bdtms.org", "collector")
+    _, c2_h = make_user(db_session, "c2@bdtms.org", "collector")
+
+    s1 = client.post(
+        "/api/v1/sentences",
+        headers=c1_h,
+        json=_payload("শিক্ষকরা প্রতিদিন শিক্ষার্থীদের নতুন পাঠদান করেন।", domain_id, tag_id),
+    ).json()["id"]
+
+    client.post(
+        f"/api/v1/admin/reviews/{s1}",
+        headers=admin_h,
+        json={"decision": "request_revision", "reason": "Fix source URL"},
+    )
+
+    # c1 sees unread revision notification; c2 sees nothing
+    n1 = client.get("/api/v1/sentences/notifications", headers=c1_h)
+    assert n1.status_code == 200
+    d1 = n1.json()
+    assert d1["unread_count"] == 1
+    assert d1["items"][0]["decision"] == "request_revision"
+    assert d1["items"][0]["review_reason"] == "Fix source URL"
+    assert d1["items"][0]["reviewer_name"] == "admin"
+
+    assert client.get("/api/v1/sentences/notifications", headers=c2_h).json()["unread_count"] == 0
+
+    # Mark all read clears unread count
+    mark = client.post("/api/v1/sentences/notifications/read", headers=c1_h)
+    assert mark.status_code == 200
+    assert mark.json()["unread_count"] == 0
+    assert client.get("/api/v1/sentences/notifications", headers=c1_h).json()["unread_count"] == 0

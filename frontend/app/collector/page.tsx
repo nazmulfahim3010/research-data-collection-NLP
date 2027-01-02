@@ -479,7 +479,7 @@ export default function CollectorPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <section id="my-submissions" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
           <h2 className="text-lg font-semibold text-slate-900 mb-1">My Submissions (Accepted, Revision &amp; Rejected)</h2>
           <p className="text-xs text-slate-500 mb-4">
             Shows your approved, revision-requested, and rejected sentences. For revision items, you can edit the full sentence and metadata before resubmitting.
