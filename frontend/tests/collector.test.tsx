@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CollectorPage from "@/app/collector/page";
+import MySubmissionsPage from "@/app/collector/submissions/page";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock("recharts", () => ({
@@ -173,7 +174,11 @@ describe("Unified CollectorPage (/collector)", () => {
     expect((submittedPayload as unknown as { source: { source_name: string } }).source.source_name).toBe("Prothom Alo");
   });
 
-  it("shows only accepted, revision, and rejected in My Submissions and supports full metadata revision edit", async () => {
+  it("shows only accepted, revision, and rejected in My Submissions sub-page and supports full metadata revision edit", async () => {
+    localStorage.setItem("bdtms_token", "col-token");
+    localStorage.setItem("bdtms_role", "collector");
+    localStorage.setItem("bdtms_user", JSON.stringify({ username: "saimon2302", full_name: "Saimon", role: "collector" }));
+
     const captured: { patchPayload: { source?: { source_name: string }; submit?: boolean } | null } = { patchPayload: null };
     vi.stubGlobal(
       "fetch",
@@ -181,8 +186,8 @@ describe("Unified CollectorPage (/collector)", () => {
         if (url.endsWith("/taxonomies")) {
           return new Response(JSON.stringify(TAXONOMIES), { status: 200, headers: { "Content-Type": "application/json" } });
         }
-        if (url.endsWith("/analytics/summary")) {
-          return new Response(JSON.stringify({ collector_progress: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        if (url.endsWith("/sentences/notifications")) {
+          return new Response(JSON.stringify({ unread_count: 0, items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
         }
         if (url.endsWith("/sentences")) {
           return new Response(
@@ -239,7 +244,7 @@ describe("Unified CollectorPage (/collector)", () => {
       })
     );
 
-    render(<CollectorPage />);
+    render(<MySubmissionsPage />);
     await waitFor(() => expect(screen.getByText("অনুমোদিত বাক্যটি এখানে অবশ্যই দেখাবে।")).toBeTruthy());
 
     expect(screen.queryByText("অপেক্ষমান বাক্যটি এখানে দেখাবে না।")).toBeNull();

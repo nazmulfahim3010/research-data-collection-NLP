@@ -299,7 +299,7 @@ export function AppNav({ title }: { title: string }) {
 
                   <div className="border-t border-slate-200 pt-2 text-right">
                     <Link
-                      href="/collector#my-submissions"
+                      href="/collector/submissions"
                       onClick={() => setNotifOpen(false)}
                       className="text-xs font-semibold text-indigo-600 hover:underline"
                     >
@@ -345,7 +345,7 @@ export function AppNav({ title }: { title: string }) {
           <div className="flex items-center justify-between pt-1 text-[11px]">
             <span className="text-slate-500">By {floatingNotif.reviewer_name}</span>
             <Link
-              href="/collector#my-submissions"
+              href="/collector/submissions"
               onClick={() => setFloatingNotif(null)}
               className="font-semibold text-indigo-600 hover:underline"
             >
